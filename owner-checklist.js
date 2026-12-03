@@ -1,4 +1,5 @@
 (()=>{'use strict';let epoch=0,uid=null;
+if(!window.__ownerReasonHook){window.__ownerReasonHook=true;document.addEventListener('submit',e=>{if(e.target.id!=='tradeForm'||formSetupId!=='owner57')return;const f=document.getElementById('f-entryReason');if(f&&!f.value.trim()){e.preventDefault();e.stopImmediatePropagation();const det=f.closest('details');if(det)det.open=true;f.focus();f.scrollIntoView({behavior:'smooth',block:'center'});showToast('دلیل ورود را بنویس؛ همبستگی NQ و ES را در یکی دو جمله توضیح بده.');}},true);}
 const old=document.getElementById('pdArrayStyle');if(old)old.remove();
 if(typeof buildFormChecklist==='function'&&!window.__ownerDefaultHook){window.__ownerDefaultHook=true;const orig=buildFormChecklist;window.buildFormChecklist=function(id,checked){if(id==='cisd48'&&!checked&&window.ownerChecklist57)id='owner57';return orig(id,checked);};}
 function redraw(){renderFormChecklist();renderStandaloneChecklist();}
