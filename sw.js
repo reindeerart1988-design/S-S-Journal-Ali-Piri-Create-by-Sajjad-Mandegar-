@@ -1,6 +1,6 @@
 /* S&S Journal v2 service worker — network first, cache only as offline fallback.
    Replaces the old journal's worker and removes its caches. */
-const CACHE = 'ss-journal-v2-3';
+const CACHE = 'ss-journal-v2-4';
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())

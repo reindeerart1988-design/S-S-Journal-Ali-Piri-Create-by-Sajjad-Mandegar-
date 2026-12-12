@@ -322,6 +322,11 @@
         if (s.mssType === 'int') c.push(['mssInt', 'قبل از رسیدن به MSS اصلی، PB شکست و ورود داد', 'قیمت اول به MSS اصلی رسید؟ این MSS اینترنال نیست؛ «MSS اصلی» را انتخاب کن.']);
         conds(m, s.mssType === 'int' ? 'شرط‌های MSS اینترنال' : 'شرط MSS', c);
         finish(m, !!s.mssType && !!s.mss && !!s.mssClose && (s.mssType !== 'int' || !!s.mssInt));
+        /* Internal MSS: PB already broke before the main MSS = entry. No 50% return / PB rows. */
+        if (s.mssType === 'int') {
+          m.notes.push({ kind: 'info', text: 'MSS اینترنال: ورود همان شکست PB قبل از MSS اصلی است؛ مرحلهٔ برگشت ۵۰٪ و شکست PB جداگانه نداریم.' });
+          return done();
+        }
       } else if (v4) {
         one(m, 'mss', OPT.mss);
         conds(m, 'شرط MSS', [['mssClose', 'کلوز بدنه پشت آخرین شدو', 'شدوی بلندتر جدید آمد؟ مرجع، آخرین شدو است.']]);
@@ -359,12 +364,12 @@
     }
 
     function done() {
-      const ready = !cancel && rows.length > 0 && rows.every(x => x.done) && rows[rows.length - 1].title === 'شکست PB';
+      const ready = !cancel && rows.length > 0 && rows.every(x => x.done) && (rows[rows.length - 1].title === 'شکست PB' || (s.mssType === 'int' && rows[rows.length - 1].title === 'MSS معتبر'));
       const progress = rows.filter(x => x.done).length;
       return {
         rows, cancel, ready, direction: dir,
         scenario: scenario.filter(Boolean).join(' · '),
-        progress, total: Math.max(rows.length, 4)
+        progress, total: ready ? rows.length : Math.max(rows.length, 4)
       };
     }
   }
