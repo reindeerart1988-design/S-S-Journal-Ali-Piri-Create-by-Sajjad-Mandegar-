@@ -1,13 +1,13 @@
 {
   "name": "S&S Journal",
   "short_name": "S&S Journal",
-  "description": "ژورنال معاملاتی پرایس اکشن / Smart Money",
+  "description": "ژورنال معاملاتی S&S · Created by Sajjad Mandegar",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#07090C",
-  "theme_color": "#07090C",
+  "background_color": "#09090A",
+  "theme_color": "#09090A",
   "dir": "rtl",
   "lang": "fa",
   "icons": [
