@@ -27,6 +27,7 @@
     fState: [['ok', 'F در NQ و ES سالم است'], ['nqIf', 'F در NQ تبدیل به IF شد'], ['esIf', 'F در ES تبدیل به IF شد'], ['noEs', 'F در ES وجود ندارد']],
     altPoi: [['fvg', 'FVG دیگر در NQ'], ['ob', 'بلاک معتبر در NQ']],
     mss: [['f', 'FVG در لگ MSS'], ['if', 'FVG لگ قبل IF شد']],
+    mssType: [['main', 'MSS اصلی'], ['int', 'MSS اینترنال']],
     leg: [['small', 'کوچک'], ['big', 'بزرگ']],
     retS: [['ob', 'OB'], ['bb', 'BB']],
     retB: [['poi', 'POI (OB / FVG / BB)'], ['minor', 'BSL / SSL مینور سوئیپ شد']]
@@ -38,9 +39,9 @@
     smtLast: 4.5, smtBoth: 4.5, smtDist: 4.5,
     entry: 5, delivery: 5, bsize: 5.5, refine: 5.7,
     fState: 6, esOk: 6.3, altPoi: 6.5, oppPoi: 6.5, oppNote: 6.7, esLast: 6.4, nqApex: 6.8, esApex: 6.9,
-    mss: 7, mssClose: 7, leg: 7, ret: 8, ret50: 8.5, pb: 9
+    mssType: 6.95, mss: 7, mssClose: 7, mssInt: 7, leg: 7, ret: 8, ret50: 8.5, pb: 9
   };
-  const TOGGLES = ['b100', 'bF', 'smtLast', 'smtBoth', 'smtDist', 'esOk', 'esLast', 'mssClose', 'ret50', 'pb'];
+  const TOGGLES = ['b100', 'bF', 'smtLast', 'smtBoth', 'smtDist', 'esOk', 'esLast', 'mssClose', 'mssInt', 'ret50', 'pb'];
 
   const label = (list, v) => { const x = list.find(i => i[0] === v); return x ? x[1] : ''; };
 
@@ -60,8 +61,12 @@
      the same F is NOT apex in ES (cancel only if apex in both). The LAST F
      in ES counts even if NQ has no matching F: if it turned IF, the common
      F below/above it is cancelled for continuation. SMT sweep without F
-     includes one, two or more body closes beyond the level. */
-  const RULES_V = 6;
+     includes one, two or more body closes beyond the level.
+     v7 (2026-12-13): Breaker is a 15m POI again (pre-market delivery and
+     entry zone). 1m: MSS can be the main MSS or an internal MSS; the
+     internal one breaks an F / turns the earlier Fs into IF like the main
+     one, and PB breaks (entry) before price reaches the main MSS. */
+  const RULES_V = 7;
   function set(s, key, value) {
     if (key !== '_model') s._rv = RULES_V;
     const isToggle = TOGGLES.includes(key);
@@ -98,8 +103,9 @@
     const v4 = (s._rv || 1) >= 4;
     const v5 = (s._rv || 1) >= 5;
     const v6 = (s._rv || 1) >= 6;
+    const v7 = (s._rv || 1) >= 7;
     /* v5: Breaker is not a 15m POI any more (kept for older checklists). */
-    const noBB = list => (v5 ? list.filter(o => o[0] !== 'bb') : list);
+    const noBB = list => (v5 && !v7 ? list.filter(o => o[0] !== 'bb') : list);
     const SMT_LAST = 'اگر در لگ آخر SMT شکل بگیرد، FVG و OB همین لگ آخر نقض می‌شوند؛ روی آن‌ها معامله نمی‌کنیم و با SMT معامله می‌کنیم. بلاک لگ‌های قبلی با SMT نقض نمی‌شود.';
     const finish = (r, ok) => { r.done = !!ok && !r.locked; open = open && r.done; };
 
@@ -115,7 +121,7 @@
       finish(r1, true);
       const r = row('دلیوری‌ام چیه؟', '15m');
       one(r, 'delivery', noBB(OPT.delivery));
-      r.notes.push({ kind: 'info', text: v5 ? 'داخل محدوده فقط دلیوری FVG یا OB؛ BSL/SSL جدید برای سوئیپ رسم نمی‌شود.' : 'داخل محدوده فقط دلیوری FVG، OB یا Breaker؛ BSL/SSL جدید برای سوئیپ رسم نمی‌شود.' });
+      r.notes.push({ kind: 'info', text: v5 && !v7 ? 'داخل محدوده فقط دلیوری FVG یا OB؛ BSL/SSL جدید برای سوئیپ رسم نمی‌شود.' : 'داخل محدوده فقط دلیوری FVG، OB یا Breaker؛ BSL/SSL جدید برای سوئیپ رسم نمی‌شود.' });
       if (s.delivery) scenario.push('دلیوری ' + label(OPT.delivery, s.delivery));
       finish(r, !!s.delivery);
       return oneMinute();
@@ -181,8 +187,8 @@
     const entryBlock = (in5m, noFvg) => {
       one(r, 'entry', noBB(noFvg ? OPT.entry.filter(o => o[0] !== 'fvg') : OPT.entry), 'ناحیه ورود');
       const isBlock = s.entry === 'ob' || s.entry === 'bb';
-      if (isBlock) r.notes.push({ kind: 'info', text: v5 ? 'بلاک تا وقتی فیل نشده و پشتش کلوز نخورده معتبر است؛ ورود دوم و سوم هم ممکن است.' : 'بلاک یا بریکر تا وقتی فیل نشده و پشتش کلوز نخورده معتبر است؛ ورود دوم و سوم هم ممکن است.' });
-      if (v5 && s.entry === 'ob') r.notes.push({ kind: 'remind', text: 'قبل از ورود، ES را نگاه کن. ' + SMT_LAST });
+      if (isBlock) r.notes.push({ kind: 'info', text: v5 && !v7 ? 'بلاک تا وقتی فیل نشده و پشتش کلوز نخورده معتبر است؛ ورود دوم و سوم هم ممکن است.' : 'بلاک یا بریکر تا وقتی فیل نشده و پشتش کلوز نخورده معتبر است؛ ورود دوم و سوم هم ممکن است.' });
+      if (v5 && (s.entry === 'ob' || (v7 && s.entry === 'bb'))) r.notes.push({ kind: 'remind', text: 'قبل از ورود، ES را نگاه کن. ' + SMT_LAST });
       if (isBlock && in5m) return true;   // block already drawn on 5m
       if (isBlock && v4) {
         one(r, 'refine', OPT.refine, 'ریفاین در ۵ دقیقه (اختیاری)');
@@ -308,11 +314,20 @@
     function oneMinute() {
       if (cancel) return done();
       const m = row('MSS معتبر', '1m');
-      one(m, 'mss', OPT.mss);
-      if (v4) {
+      if (v7) {
+        one(m, 'mssType', OPT.mssType, 'نوع MSS');
+        if (s.mssType) scenario.push(label(OPT.mssType, s.mssType));
+        one(m, 'mss', OPT.mss, s.mssType === 'int' ? 'مثل MSS اصلی: F شکست یا Fهای قبل IF شد' : null);
+        const c = [['mssClose', 'کلوز بدنه پشت آخرین شدو', 'شدوی بلندتر جدید آمد؟ مرجع، آخرین شدو است.']];
+        if (s.mssType === 'int') c.push(['mssInt', 'قبل از رسیدن به MSS اصلی، PB شکست و ورود داد', 'قیمت اول به MSS اصلی رسید؟ این MSS اینترنال نیست؛ «MSS اصلی» را انتخاب کن.']);
+        conds(m, s.mssType === 'int' ? 'شرط‌های MSS اینترنال' : 'شرط MSS', c);
+        finish(m, !!s.mssType && !!s.mss && !!s.mssClose && (s.mssType !== 'int' || !!s.mssInt));
+      } else if (v4) {
+        one(m, 'mss', OPT.mss);
         conds(m, 'شرط MSS', [['mssClose', 'کلوز بدنه پشت آخرین شدو', 'شدوی بلندتر جدید آمد؟ مرجع، آخرین شدو است.']]);
         finish(m, !!s.mss && !!s.mssClose);
       } else {
+        one(m, 'mss', OPT.mss);
         tog(m, 'mssClose', 'کلوز بدنه پشت آخرین شدو');
         one(m, 'leg', OPT.leg, 'لگ MSS');
         finish(m, !!s.mss && !!s.mssClose && !!s.leg);
