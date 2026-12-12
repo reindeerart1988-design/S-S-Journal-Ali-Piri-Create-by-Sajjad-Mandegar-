@@ -134,12 +134,12 @@
     /* Break: block is valid if price ran >100 pips OR left an F at the moment of the break.
        Both can be true; then the block and the F are both drawn. */
     const breakBlock = (has100) => {
-      if (!has100) tog(r, 'b100', 'عبور بیش از ۱۰۰ پیپ', 'نوع بریک (هر کدام که درست است)');
+      if (!has100) tog(r, 'b100', 'عبور بیش از ۱۰۰ پیپ با کلوز بدنه', 'نوع بریک (هر کدام که درست است)');
       tog(r, 'bF', 'شکست با F', has100 ? 'لحظه شکست F هم گذاشت؟ (اختیاری)' : null);
       const p100 = has100 || !!s.b100, pF = !!s.bF;
       if (!p100 && !pF) return false;
       r.notes.push({ kind: 'info', text: 'بلاک معتبر است و رسم می‌شود.' + (p100 && pF ? ' علاوه بر بلاک، F هم رسم می‌شود.' : '') + (p100 ? ' CRT و BOX برای خلاف جهت حذف‌اند.' : '') });
-      if (p100 && !has100) scenario.push('عبور بیش از ۱۰۰ پیپ');
+      if (p100 && !has100) scenario.push('عبور بیش از ۱۰۰ پیپ با کلوز بدنه');
       if (pF) scenario.push('شکست با F');
       let res = false;
       const cont = () => { scenario.push('در جهت روند'); dir = dirCont(s); return entryBlock(false, !pF); };
@@ -171,7 +171,7 @@
         ok = breakBlock(false);
       }
     } else {
-    one(r, 'p100', OPT.yesNo, 'عبور بیش از ۱۰۰ پیپ؟');
+    one(r, 'p100', OPT.yesNo, 'عبور بیش از ۱۰۰ پیپ با کلوز بدنه؟');
     if (s.p100 === 'yes') {
       ok = breakBlock(true);
     } else if (s.p100 === 'no') {
