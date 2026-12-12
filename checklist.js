@@ -37,10 +37,10 @@
     range: 1, ext: 2, p100: 3, kind: 3, mkt: 3.5, sweepType: 3.5, wickAfter: 3.7, b100: 3.5, bF: 3.5, path: 4, event: 4, pmWick: 4.2,
     smtLast: 4.5, smtBoth: 4.5, smtDist: 4.5,
     entry: 5, delivery: 5, bsize: 5.5, refine: 5.7,
-    fState: 6, esOk: 6.3, altPoi: 6.5, oppPoi: 6.5, oppNote: 6.7, nqApex: 6.8,
+    fState: 6, esOk: 6.3, altPoi: 6.5, oppPoi: 6.5, oppNote: 6.7, esLast: 6.4, nqApex: 6.8, esApex: 6.9,
     mss: 7, mssClose: 7, leg: 7, ret: 8, ret50: 8.5, pb: 9
   };
-  const TOGGLES = ['b100', 'bF', 'smtLast', 'smtBoth', 'smtDist', 'esOk', 'mssClose', 'ret50', 'pb'];
+  const TOGGLES = ['b100', 'bF', 'smtLast', 'smtBoth', 'smtDist', 'esOk', 'esLast', 'mssClose', 'ret50', 'pb'];
 
   const label = (list, v) => { const x = list.find(i => i[0] === v); return x ? x[1] : ''; };
 
@@ -55,8 +55,13 @@
      SMT: the symbol that takes the level must do it without F (wick, CRT,
      BOX or even several small closes); an SMT in the last leg cancels the
      FVG / OB of that same leg; against a block of an earlier leg the SMT is
-     valid only if the block is far enough that TP is reached first. */
-  const RULES_V = 5;
+     valid only if the block is far enough that TP is reached first.
+     v6 (2026-12-13): apex — an F that is apex in NQ is still tradable when
+     the same F is NOT apex in ES (cancel only if apex in both). The LAST F
+     in ES counts even if NQ has no matching F: if it turned IF, the common
+     F below/above it is cancelled for continuation. SMT sweep without F
+     includes one, two or more body closes beyond the level. */
+  const RULES_V = 6;
   function set(s, key, value) {
     if (key !== '_model') s._rv = RULES_V;
     const isToggle = TOGGLES.includes(key);
@@ -92,6 +97,7 @@
     const conds = (r, title, items) => r.groups.push({ type: 'conds', title, opts: items.map(i => [i[0], i[1]]), hints: items.map(i => i[2] || ''), values: items.map(i => !!s[i[0]]) });
     const v4 = (s._rv || 1) >= 4;
     const v5 = (s._rv || 1) >= 5;
+    const v6 = (s._rv || 1) >= 6;
     /* v5: Breaker is not a 15m POI any more (kept for older checklists). */
     const noBB = list => (v5 ? list.filter(o => o[0] !== 'bb') : list);
     const SMT_LAST = 'اگر در لگ آخر SMT شکل بگیرد، FVG و OB همین لگ آخر نقض می‌شوند؛ روی آن‌ها معامله نمی‌کنیم و با SMT معامله می‌کنیم. بلاک لگ‌های قبلی با SMT نقض نمی‌شود.';
@@ -137,6 +143,14 @@
     /* Every SMT: last leg + one symbol sweeps while the other does not reach,
        and it is not inside an opposite block/breaker with room to get free. */
     const smtBlock = (oldDistance) => {
+      if (v6) {
+        conds(r, 'شرط‌های SMT · همه لازم است', [
+          ['smtLast', 'در لگ آخر است', 'SMT در لگ آخر، FVG و OB همان لگ آخر را نقض می‌کند؛ با SMT معامله می‌کنیم.'],
+          ['smtBoth', 'یک نماد سطح را بدون F گرفت (شدو / CRT / BOX / یک یا چند کلوز بدون F) و نماد دیگر نرسید', 'کلوز زیر SSL یا بالای BSL بدون F هم سوئیپ است و SMT معتبر است (قانون «دو کلوز پشت شدو = کنسل» مخصوص مسیر شدو است). نمادی که سطح را گرفت F گذاشت؟ سوئیپ نیست؛ SMT نداریم.'],
+          ['smtDist', 'بلاک مخالفِ لگ‌های قبل نزدیک نیست؛ آن‌قدر فاصله هست که TP قبل از بلاک گرفته شود', 'قیمت داخل یا نزدیک بلاک است؟ SMT فیل است؛ در بلاک معامله می‌کنیم.']
+        ]);
+        return !!s.smtLast && !!s.smtBoth && !!s.smtDist;
+      }
       if (v5) {
         conds(r, 'شرط‌های SMT · همه لازم است', [
           ['smtLast', 'در لگ آخر است', 'SMT در لگ آخر، FVG و OB همان لگ آخر را نقض می‌کند؛ با SMT معامله می‌کنیم.'],
@@ -246,10 +260,13 @@
     if (needZone) {
       const z = row('ناحیه ورود · اعتبار F', '15m');
       if (z.locked) { finish(z, false); return done(); }
-      one(z, 'fState', OPT.fState, 'وضعیت F');
+      one(z, 'fState', v6 ? OPT.fState.map(o => o[0] === 'esIf' ? ['esIf', 'آخرین F در ES تبدیل به IF شد (حتی اگر در NQ نباشد)'] : o) : OPT.fState, 'وضعیت F');
       let zok = false;
       let apex = false;           // we will trade an FVG in NQ -> ask apex
-      if (s.fState === 'ok') { apex = true; }
+      if (s.fState === 'ok' && v6) {
+        conds(z, 'شرط آخرین F', [['esLast', 'آخرین F در ES (حتی اگر در NQ نباشد) IF نشده', 'آخرین F در ES، بالاتر یا پایین‌تر از F مشترک، IF شده؟ F مشترک برای ادامه‌دهنده کنسل است؛ «آخرین F در ES تبدیل به IF شد» را انتخاب کن.']]);
+        if (s.esLast) apex = true;
+      } else if (s.fState === 'ok') { apex = true; }
       else if (s.fState === 'nqIf') {
         tog(z, 'esOk', 'F در ES سالم است', 'شرط لازم');
         if (s.esOk) one(z, 'altPoi', OPT.altPoi, 'ناحیه جایگزین در NQ');
@@ -266,7 +283,15 @@
         if (s.oppPoi === 'fvg') apex = true;
         if (s.oppPoi === 'bpr') zok = true;
       }
-      if (apex) {
+      if (apex && v6) {
+        one(z, 'nqApex', OPT.yesNo, 'این F در NQ رأس است؟');
+        if (s.nqApex === 'yes') {
+          one(z, 'esApex', OPT.yesNo, 'همین F در ES هم رأس است؟');
+          if (s.esApex === 'yes') cancel = { text: 'F در NQ و ES هر دو رأس است · اجازه معامله نداریم.' };
+          if (s.esApex === 'no') { zok = true; z.notes.push({ kind: 'info', text: 'F در NQ رأس است ولی در ES رأس نیست · با توجه به ES روی همین F معامله مجاز است.' }); }
+        }
+        if (s.nqApex === 'no') zok = true;
+      } else if (apex) {
         one(z, 'nqApex', OPT.yesNo, 'این F در NQ رأس است؟');
         if (s.nqApex === 'yes') cancel = { text: 'F در NQ رأس است · اجازه معامله نداریم.' };
         if (s.nqApex === 'no') zok = true;
