@@ -50,8 +50,13 @@
      v3 (2026-12-12): the 1m return zone must sit (at least partly) in the
      correct 50% half of the MSS leg, for small and big legs.
      v4 (2026-12-12): no "MSS leg small/big" and no "block size" questions;
-     refine on 5m is a single optional row. */
-  const RULES_V = 4;
+     refine on 5m is a single optional row.
+     v5 (2026-12-13): Breaker is no longer a 15m POI (delivery / entry zone).
+     SMT: the symbol that takes the level must do it without F (wick, CRT,
+     BOX or even several small closes); an SMT in the last leg cancels the
+     FVG / OB of that same leg; against a block of an earlier leg the SMT is
+     valid only if the block is far enough that TP is reached first. */
+  const RULES_V = 5;
   function set(s, key, value) {
     if (key !== '_model') s._rv = RULES_V;
     const isToggle = TOGGLES.includes(key);
@@ -86,6 +91,10 @@
     /* Required conditions: shown as a numbered list of checkboxes with a short hint each. */
     const conds = (r, title, items) => r.groups.push({ type: 'conds', title, opts: items.map(i => [i[0], i[1]]), hints: items.map(i => i[2] || ''), values: items.map(i => !!s[i[0]]) });
     const v4 = (s._rv || 1) >= 4;
+    const v5 = (s._rv || 1) >= 5;
+    /* v5: Breaker is not a 15m POI any more (kept for older checklists). */
+    const noBB = list => (v5 ? list.filter(o => o[0] !== 'bb') : list);
+    const SMT_LAST = 'اگر در لگ آخر SMT شکل بگیرد، FVG و OB همین لگ آخر نقض می‌شوند؛ روی آن‌ها معامله نمی‌کنیم و با SMT معامله می‌کنیم. بلاک لگ‌های قبلی با SMT نقض نمی‌شود.';
     const finish = (r, ok) => { r.done = !!ok && !r.locked; open = open && r.done; };
 
     /* ---------- 1. Range ---------- */
@@ -99,8 +108,8 @@
     if (s.range === 'in') {
       finish(r1, true);
       const r = row('دلیوری‌ام چیه؟', '15m');
-      one(r, 'delivery', OPT.delivery);
-      r.notes.push({ kind: 'info', text: 'داخل محدوده فقط دلیوری FVG، OB یا Breaker؛ BSL/SSL جدید برای سوئیپ رسم نمی‌شود.' });
+      one(r, 'delivery', noBB(OPT.delivery));
+      r.notes.push({ kind: 'info', text: v5 ? 'داخل محدوده فقط دلیوری FVG یا OB؛ BSL/SSL جدید برای سوئیپ رسم نمی‌شود.' : 'داخل محدوده فقط دلیوری FVG، OB یا Breaker؛ BSL/SSL جدید برای سوئیپ رسم نمی‌شود.' });
       if (s.delivery) scenario.push('دلیوری ' + label(OPT.delivery, s.delivery));
       finish(r, !!s.delivery);
       return oneMinute();
@@ -128,6 +137,14 @@
     /* Every SMT: last leg + one symbol sweeps while the other does not reach,
        and it is not inside an opposite block/breaker with room to get free. */
     const smtBlock = (oldDistance) => {
+      if (v5) {
+        conds(r, 'شرط‌های SMT · همه لازم است', [
+          ['smtLast', 'در لگ آخر است', 'SMT در لگ آخر، FVG و OB همان لگ آخر را نقض می‌کند؛ با SMT معامله می‌کنیم.'],
+          ['smtBoth', 'یک نماد سطح را بدون F گرفت (شدو / CRT / BOX / چند کلوز بدون F) و نماد دیگر نرسید', 'نمادی که سطح را گرفت F گذاشت؟ سوئیپ نیست؛ SMT نداریم.'],
+          ['smtDist', 'بلاک مخالفِ لگ‌های قبل نزدیک نیست؛ آن‌قدر فاصله هست که TP قبل از بلاک گرفته شود', 'قیمت داخل یا نزدیک بلاک است؟ SMT فیل است؛ در بلاک معامله می‌کنیم.']
+        ]);
+        return !!s.smtLast && !!s.smtBoth && !!s.smtDist;
+      }
       const needDist = (s._rv || 1) >= 2 || oldDistance;
       const items = [
         ['smtLast', 'در لگ آخر است'],
@@ -148,9 +165,10 @@
       return s[key] === 'held' || s[key] === 'crtbox';
     };
     const entryBlock = (in5m, noFvg) => {
-      one(r, 'entry', noFvg ? OPT.entry.filter(o => o[0] !== 'fvg') : OPT.entry, 'ناحیه ورود');
+      one(r, 'entry', noBB(noFvg ? OPT.entry.filter(o => o[0] !== 'fvg') : OPT.entry), 'ناحیه ورود');
       const isBlock = s.entry === 'ob' || s.entry === 'bb';
-      if (isBlock) r.notes.push({ kind: 'info', text: 'بلاک یا بریکر تا وقتی فیل نشده و پشتش کلوز نخورده معتبر است؛ ورود دوم و سوم هم ممکن است.' });
+      if (isBlock) r.notes.push({ kind: 'info', text: v5 ? 'بلاک تا وقتی فیل نشده و پشتش کلوز نخورده معتبر است؛ ورود دوم و سوم هم ممکن است.' : 'بلاک یا بریکر تا وقتی فیل نشده و پشتش کلوز نخورده معتبر است؛ ورود دوم و سوم هم ممکن است.' });
+      if (v5 && s.entry === 'ob') r.notes.push({ kind: 'remind', text: 'قبل از ورود، ES را نگاه کن. ' + SMT_LAST });
       if (isBlock && in5m) return true;   // block already drawn on 5m
       if (isBlock && v4) {
         one(r, 'refine', OPT.refine, 'ریفاین در ۵ دقیقه (اختیاری)');
@@ -254,7 +272,7 @@
         if (s.nqApex === 'no') zok = true;
       }
       if (s.fState === 'ok' || s.altPoi === 'fvg' || s.oppPoi === 'fvg') {
-        z.notes.push({ kind: 'remind', text: 'موقع برگشت قیمت به F، ES را نگاه کن: SMT جدید = F کنسل.' });
+        z.notes.push({ kind: 'remind', text: v5 ? 'موقع برگشت قیمت به F، ES را نگاه کن: SMT جدید در لگ آخر = F کنسل و با SMT معامله می‌کنیم.' : 'موقع برگشت قیمت به F، ES را نگاه کن: SMT جدید = F کنسل.' });
       }
       if (s.fState) scenario.push(label(OPT.fState, s.fState) + (s.oppPoi ? ' → ' + (s.oppPoi === 'bpr' ? 'BPR' : 'FVG') + ' خلاف جهت' : '') + (s.altPoi ? ' → ' + label(OPT.altPoi, s.altPoi) : ''));
       finish(z, zok && !cancel);
