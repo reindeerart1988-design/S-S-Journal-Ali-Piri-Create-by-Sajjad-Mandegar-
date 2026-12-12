@@ -181,8 +181,31 @@
     return state.user;
   }
 
+  /* ---------------- Chart images (faraz.io blocks direct embedding → img-proxy function) ---------------- */
+  const imgCache = new Map();
+  const PROXY_HOSTS = ['faraz.io', 'www.faraz.io'];
+  function imageUrl(link) {
+    let u; try { u = new URL(link); } catch (e) { return Promise.reject(new Error('bad url')); }
+    if (!/\.(webp|png|jpe?g|gif)$/i.test(u.pathname)) return Promise.reject(new Error('not an image link'));
+    if (!PROXY_HOSTS.includes(u.hostname)) return Promise.resolve(link);
+    if (!imgCache.has(link)) {
+      const p = (async () => {
+        const { data } = await sb.auth.getSession();
+        const tok = data.session && data.session.access_token;
+        if (!tok) throw new Error('no session');
+        const r = await fetch(SUPABASE_URL + '/functions/v1/img-proxy?url=' + encodeURIComponent(link),
+          { headers: { Authorization: 'Bearer ' + tok, apikey: SUPABASE_KEY } });
+        if (!r.ok) throw new Error('proxy ' + r.status);
+        return URL.createObjectURL(await r.blob());
+      })();
+      p.catch(() => imgCache.delete(link));
+      imgCache.set(link, p);
+    }
+    return imgCache.get(link);
+  }
+
   global.SSCloud = {
-    sb, on, signIn, signUp, forgot, newPassword, signOut, session, refreshSub, loadData, queueSave, flushNow, admin, convertOld, mergeOld, OLD_SETUP,
+    sb, on, imageUrl, signIn, signUp, forgot, newPassword, signOut, session, refreshSub, loadData, queueSave, flushNow, admin, convertOld, mergeOld, OLD_SETUP,
     get user() { return state.user; }, set user(u) { state.user = u; },
     get sub() { return state.sub; }, get readOnly() { return state.readOnly; }
   };

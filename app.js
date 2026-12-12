@@ -511,10 +511,21 @@
         <h3>دلیل ورود</h3><p>${esc(t.reason || '—')}</p>
         ${t.legacy ? `<p class="muted" style="font-size:12.5px">از ژورنال قبلی${t.legacy.trend ? ' · روند: ' + esc(t.legacy.trend) : ''}${t.legacy.killzone ? ' · کیل‌زون: ' + esc(t.legacy.killzone) : ''}${t.legacy.lotSize ? ' · لات: ' + esc(t.legacy.lotSize) : ''}</p>` : ''}
         ${t.notes ? `<h3 style="margin-top:14px">یادداشت</h3><p>${esc(t.notes)}</p>` : ''}
-        ${[['۱۵ دقیقه', t.chart15 || t.chart], ['۱ دقیقه', t.chart1]].filter(c => c[1] && /^https?:\/\//.test(c[1])).map(c => `<a class="link" href="${esc(c[1])}" target="_blank" rel="noopener">تصویر ${c[0]} ↗</a>`).join(' &nbsp; ')}
+        ${(() => { const cs = [['۱۵ دقیقه', t.chart15 || t.chart], ['۱ دقیقه', t.chart1]].filter(c => c[1] && /^https?:\/\//.test(c[1]));
+          return cs.length ? `<div class="chart-shots">${cs.map(c => `<figure class="chart-shot" data-link="${esc(c[1])}" data-title="تصویر ${c[0]}"><div class="shot-frame"><span class="shot-msg">در حال بارگذاری…</span></div><figcaption><span>تصویر ${c[0]}</span><a class="link" href="${esc(c[1])}" target="_blank" rel="noopener">باز کردن ↗</a></figcaption></figure>`).join('')}</div>` : ''; })()}
       </div>
       <footer class="dlg-f"><span class="grow"></span><button class="btn ghost" data-close>بستن</button><button class="btn gold" id="detailEdit">ویرایش</button></footer>`;
     if (!$('#detailDlg').open) $('#detailDlg').showModal();
+    $$('.chart-shot', $('#detailBody')).forEach(fig => {
+      const frame = $('.shot-frame', fig);
+      SSCloud.imageUrl(fig.dataset.link).then(src => {
+        const img = new Image(); img.alt = fig.dataset.title; img.decoding = 'async';
+        img.onload = () => { frame.innerHTML = ''; frame.appendChild(img); frame.classList.add('ready'); };
+        img.onerror = () => { frame.innerHTML = '<span class="shot-msg">تصویر نمایش داده نشد</span>'; };
+        img.src = src;
+        frame.onclick = () => { if (!frame.classList.contains('ready')) return; $('#imgFull').src = src; $('#imgCap').textContent = fig.dataset.title; $('#imgDlg').showModal(); };
+      }).catch(() => { frame.innerHTML = '<span class="shot-msg">پیش‌نمایش ندارد، از «باز کردن» ببینید</span>'; });
+    });
     $('#detailEdit').onclick = () => { $('#detailDlg').close(); openTrade(t); };
   }
 
