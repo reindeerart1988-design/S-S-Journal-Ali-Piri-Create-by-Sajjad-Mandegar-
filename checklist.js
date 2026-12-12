@@ -3,7 +3,8 @@
    Pure logic: state in -> rows + verdict out. No DOM here.
    Rules come from SS_Strategy_AI_Handoff.md plus the user's
    answers of 2026-12-12 (apex on NQ only, choppy/trend for
-   pre-market high/low, SMT = last leg + sweep in both symbols,
+   pre-market high/low, SMT = last leg + one symbol sweeps
+   (wick/CRT/BOX) while the other does not reach the level,
    IF handling for NQ / ES).
    ============================================================ */
 (function (global) {
@@ -15,35 +16,42 @@
     yesNo: [['yes', 'بله'], ['no', 'خیر']],
     mkt: [['chop', 'چاپ‌چاپ'], ['trend', 'روند / شیفت ۱۵']],
     path: [['cont', 'رسم بلاک · در جهت روند'], ['smt', 'SMT تا بلاک']],
-    evChop: [['crt', 'CRT'], ['box', 'BOX'], ['smt', 'SMT']],
-    evTrend: [['brk', 'گرفتن سطح با F'], ['smt', 'SMT']],
+    evChop: [['wick', 'با شدو'], ['crt', 'CRT'], ['box', 'BOX'], ['smt', 'SMT']],
+    evTrend: [['brk', 'گرفتن سطح با F'], ['wick', 'سوئیپ با شدو'], ['crt', 'CRT'], ['box', 'BOX'], ['smt', 'SMT']],
     kind: [['sweep', 'سوئیپ'], ['break', 'بریک']],
     sweepType: [['wick', 'با شدو'], ['crt', 'CRT'], ['box', 'BOX'], ['smt', 'SMT']],
-    entry: [['fvg', 'FVG'], ['ob', 'Order Block']],
-    delivery: [['fvg', 'FVG'], ['ob', 'Order Block']],
+    entry: [['fvg', 'FVG'], ['ob', 'Order Block'], ['bb', 'Breaker']],
+    delivery: [['fvg', 'FVG'], ['ob', 'Order Block'], ['bb', 'Breaker']],
     bsize: [['normal', 'معمولی'], ['big', 'بزرگ']],
     refine: [['none', 'بدون ریفاین'], ['fvg', 'FVG'], ['ob', 'بلاک کوچک‌تر']],
     fState: [['ok', 'F در NQ و ES سالم است'], ['nqIf', 'F در NQ تبدیل به IF شد'], ['esIf', 'F در ES تبدیل به IF شد'], ['noEs', 'F در ES وجود ندارد']],
     altPoi: [['fvg', 'FVG دیگر در NQ'], ['ob', 'بلاک معتبر در NQ']],
     mss: [['f', 'FVG در لگ MSS'], ['if', 'FVG لگ قبل IF شد']],
     leg: [['small', 'کوچک'], ['big', 'بزرگ']],
-    retS: [['ob', 'OB'], ['bb', 'BB']],
+    retS: [['ob', 'OB'], ['bb', 'BB'], ['minor', 'BSL / SSL مینور سوئیپ شد']],
     retB: [['poi', 'POI (OB / FVG / BB)'], ['minor', 'BSL / SSL مینور سوئیپ شد']]
   };
 
   /* Changing a key clears every key with a higher level. */
   const LEVEL = {
-    range: 1, ext: 2, p100: 3, kind: 3, mkt: 3.5, sweepType: 3.5, wickAfter: 3.7, b100: 3.5, bF: 3.5, path: 4, event: 4,
+    range: 1, ext: 2, p100: 3, kind: 3, mkt: 3.5, sweepType: 3.5, wickAfter: 3.7, b100: 3.5, bF: 3.5, path: 4, event: 4, pmWick: 4.2,
     smtLast: 4.5, smtBoth: 4.5, smtDist: 4.5,
     entry: 5, delivery: 5, bsize: 5.5, refine: 5.7,
     fState: 6, esOk: 6.3, altPoi: 6.5, oppPoi: 6.5, oppNote: 6.7, nqApex: 6.8,
-    mss: 7, mssClose: 7, leg: 7, ret: 8, pb: 9
+    mss: 7, mssClose: 7, leg: 7, ret: 8, ret50: 8.5, pb: 9
   };
-  const TOGGLES = ['b100', 'bF', 'smtLast', 'smtBoth', 'smtDist', 'esOk', 'mssClose', 'pb'];
+  const TOGGLES = ['b100', 'bF', 'smtLast', 'smtBoth', 'smtDist', 'esOk', 'mssClose', 'ret50', 'pb'];
 
   const label = (list, v) => { const x = list.find(i => i[0] === v); return x ? x[1] : ''; };
 
+  /* Rule version of a checklist. v2 (2026-12-12): every SMT needs the
+     "not inside an opposite block/breaker" check. Older saved checklists
+     keep the old rule so past trades are not re-graded.
+     v3 (2026-12-12): the 1m return zone must sit (at least partly) in the
+     correct 50% half of the MSS leg, for small and big legs. */
+  const RULES_V = 3;
   function set(s, key, value) {
+    if (key !== '_model') s._rv = RULES_V;
     const isToggle = TOGGLES.includes(key);
     if (isToggle) s[key] = !s[key];
     else { if (s[key] === value) return s; s[key] = value; }
@@ -87,7 +95,7 @@
       finish(r1, true);
       const r = row('دلیوری‌ام چیه؟', '15m');
       one(r, 'delivery', OPT.delivery);
-      r.notes.push({ kind: 'info', text: 'داخل محدوده فقط دلیوری FVG یا OB؛ BSL/SSL جدید برای سوئیپ رسم نمی‌شود.' });
+      r.notes.push({ kind: 'info', text: 'داخل محدوده فقط دلیوری FVG، OB یا Breaker؛ BSL/SSL جدید برای سوئیپ رسم نمی‌شود.' });
       if (s.delivery) scenario.push('دلیوری ' + label(OPT.delivery, s.delivery));
       finish(r, !!s.delivery);
       return oneMinute();
@@ -112,16 +120,33 @@
     const r = rEvent;
     if (r.locked) { finish(r, false); return done(); }
 
-    const smtBlock = (withDistance) => {
+    /* Every SMT: last leg + one symbol sweeps while the other does not reach,
+       and it is not inside an opposite block/breaker with room to get free. */
+    const smtBlock = (oldDistance) => {
+      const needDist = (s._rv || 1) >= 2 || oldDistance;
       tog(r, 'smtLast', 'در لگ آخر', 'شرط‌های SMT');
-      tog(r, 'smtBoth', 'سوئیپ در هر دو نماد (شدو / CRT / BOX)');
-      if (withDistance) tog(r, 'smtDist', 'فاصله تا بلاک برای فری شدن کافی است');
-      return !!s.smtLast && !!s.smtBoth && (!withDistance || !!s.smtDist);
+      tog(r, 'smtBoth', 'یک نماد سوئیپ کرد (شدو / CRT / BOX) و نماد دیگر نرسید');
+      if (needDist) tog(r, 'smtDist', 'داخل بلاک یا بریکر مخالف نیست و فاصله تا آن برای فری شدن کافی است');
+      r.notes.push({ kind: 'info', text: 'اگر نماد دیگر سوئیپ نکرد و مثلاً با دو کلوز بدنه از سطح رد شد، سوئیپ نیست و SMT نداریم.' });
+      r.notes.push({ kind: 'info', text: 'قیمت داخل بلاک یا بریکر است؟ اولویت با بلاک/بریکر است، نه SMT خلاف جهت؛ معامله خلاف جهت ممنوع.' });
+      return !!s.smtLast && !!s.smtBoth && (!needDist || !!s.smtDist);
+    };
+    /* Wick sweep: valid only if price comes back, or makes CRT/BOX beyond the wick;
+       two 15m body closes beyond the wick cancel the scenario. */
+    const wickBlock = (key) => {
+      const side = top(s) ? 'بالای' : 'پایین';
+      one(r, key, [['held', 'قیمت برگشت و ' + side + ' شدو نرفت'], ['crtbox', side + ' شدو زد و CRT یا BOX شد'], ['closed', 'دو کلوز بدنه ' + side + ' شدو']], 'بعد از شدو چه شد؟ (۱۵ دقیقه)');
+      r.notes.push({ kind: 'info', text: 'اگر قیمت ' + side + ' شدو بزند، یا باید CRT بشود یا BOX. دو کلوز بدنه ' + side + ' شدو = کنسل؛ منتظر سناریوی جدید.' });
+      if (s[key] === 'closed') cancel = { text: 'دو کلوز بدنه ' + side + ' شدو · سناریو کنسل. منتظر سناریوی جدید.' };
+      if (s[key] === 'crtbox') scenario.push('CRT/BOX بعد از شدو');
+      return s[key] === 'held' || s[key] === 'crtbox';
     };
     const entryBlock = (in5m, noFvg) => {
-      one(r, 'entry', noFvg ? OPT.entry.filter(o => o[0] === 'ob') : OPT.entry, 'ناحیه ورود');
-      if (s.entry === 'ob' && in5m) return true;   // block already drawn on 5m
-      if (s.entry === 'ob') {
+      one(r, 'entry', noFvg ? OPT.entry.filter(o => o[0] !== 'fvg') : OPT.entry, 'ناحیه ورود');
+      const isBlock = s.entry === 'ob' || s.entry === 'bb';
+      if (isBlock) r.notes.push({ kind: 'info', text: 'بلاک یا بریکر تا وقتی فیل نشده و پشتش کلوز نخورده معتبر است؛ ورود دوم و سوم هم ممکن است.' });
+      if (isBlock && in5m) return true;   // block already drawn on 5m
+      if (isBlock) {
         one(r, 'bsize', OPT.bsize, 'اندازه بلاک');
         if (s.bsize === 'big') one(r, 'refine', OPT.refine, 'ریفاین در ۵ دقیقه (اختیاری)');
         if (s.refine && s.refine !== 'none') scenario.push('ریفاین ' + label(OPT.refine, s.refine));
@@ -158,14 +183,8 @@
         one(r, 'sweepType', OPT.sweepType, 'نوع سوئیپ');
         const st = s.sweepType;
         if (st) { dir = dirReverse(s); scenario.push('سوئیپ ' + label(OPT.sweepType, st)); }
-        if (st === 'wick') {
-          const side = s.ext === 'bsl' ? 'بالای' : 'پایین';
-          one(r, 'wickAfter', [['held', 'قیمت برگشت و ' + side + ' شدو نرفت'], ['crtbox', side + ' شدو زد و CRT یا BOX شد'], ['closed', 'دو کلوز بدنه ' + side + ' شدو']], 'بعد از شدو چه شد؟ (۱۵ دقیقه)');
-          r.notes.push({ kind: 'info', text: 'اگر قیمت ' + side + ' شدو بزند، یا باید CRT بشود یا BOX. دو کلوز بدنه ' + side + ' شدو = کنسل؛ منتظر سناریوی جدید.' });
-          if (s.wickAfter === 'closed') cancel = { text: 'دو کلوز بدنه ' + side + ' شدو · سناریو کنسل. منتظر سناریوی جدید.' };
-          ok = s.wickAfter === 'held' || s.wickAfter === 'crtbox';
-          if (s.wickAfter === 'crtbox') scenario.push('CRT/BOX بعد از شدو');
-        } else if (st === 'smt') ok = smtBlock(false);
+        if (st === 'wick') ok = wickBlock('wickAfter');
+        else if (st === 'smt') ok = smtBlock(false);
         else if (st) ok = true;
       } else if (s.kind === 'break') {
         ok = breakBlock(false);
@@ -180,12 +199,13 @@
         r.notes.push({ kind: 'info', text: 'بازار چاپ‌چاپ: روی سوئیپ معامله می‌کنیم؛ F مهم نیست.' });
         one(r, 'event', OPT.evChop, 'چه شد؟');
       } else if (s.mkt === 'trend') {
-        r.notes.push({ kind: 'info', text: 'بازار روند: روی F معامله می‌کنیم؛ سوئیپ مهم نیست.' });
+        r.notes.push({ kind: 'info', text: 'بازار روند: اگر سطح با F گرفته شد، روی F معامله می‌کنیم. اگر بدون F گرفته شد و سوئیپ شد (شدو، CRT یا BOX)، سوئیپ معتبر است.' });
         one(r, 'event', OPT.evTrend, 'چه شد؟');
       }
       if (s.mkt) scenario.push(label(OPT.mkt, s.mkt));
       const ev = s.event;
       if (ev === 'crt' || ev === 'box') { dir = dirReverse(s); scenario.push(ev.toUpperCase()); ok = true; }
+      else if (ev === 'wick') { dir = dirReverse(s); scenario.push('سوئیپ با شدو'); ok = wickBlock('pmWick'); }
       else if (ev === 'smt') { ok = smtBlock(false); dir = dirReverse(s); scenario.push('SMT'); }
       else if (ev === 'brk') { dir = dirCont(s); scenario.push('گرفتن با F'); ok = entryBlock(); }
     }
@@ -240,10 +260,15 @@
       finish(m, !!s.mss && !!s.mssClose && !!s.leg);
 
       const big = s.leg === 'big';
-      const b = row(big ? 'برگشت در نیمه درست ۵۰٪' : 'قیمت برگشت به', '1m');
+      const need50 = (s._rv || 1) >= 3;     // v3: 50% half matters for small legs too
+      const b = row(big || need50 ? 'برگشت در نیمه درست ۵۰٪' : 'قیمت برگشت به', '1m');
       one(b, 'ret', big ? OPT.retB : OPT.retS);
-      if (big) b.notes.push({ kind: 'info', text: 'کافی است بخشی از POI در نیمه درست باشد و قیمت داخل همان POI برسد.' });
-      finish(b, !!s.ret);
+      if (need50) {
+        const half = dir === 'BUY' ? 'زیر ۵۰٪ (دیسکانت)' : dir === 'SELL' ? 'بالای ۵۰٪ (پریمیوم)' : 'در نیمه درست (BUY زیر ۵۰٪، SELL بالای ۵۰٪)';
+        tog(b, 'ret50', 'حداقل بخشی از این ناحیه ' + half + ' لگ MSS است');
+        b.notes.push({ kind: 'info', text: 'کافی است یه قسمت از ناحیه در نیمه درست باشد، نه همه‌اش. اگر هیچ بخشی از بریکر/بلاک در نیمه درست نیست، روی شکست PB همان‌جا وارد نمی‌شویم؛ صبر می‌کنیم تا لگ بزرگ‌تر شود، یا قیمت به سل‌ساید/بای‌ساید یا Order Block داخل نیمه درست برسد.' });
+      } else if (big) b.notes.push({ kind: 'info', text: 'کافی است بخشی از POI در نیمه درست باشد و قیمت داخل همان POI برسد.' });
+      finish(b, !!s.ret && (!need50 || !!s.ret50));
 
       const p = row('شکست PB', '1m');
       tog(p, 'pb', 'کلوز بدنه پشت آخرین شدو');
