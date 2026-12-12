@@ -152,12 +152,23 @@
     ev.rows.forEach(r => {
       /* fold: finished steps collapse to one line (mobile + trade dialog); tap to reopen */
       const folded = ui.fold && r.done && !ev.cancel && !(ui.open && ui.open.has(r.n));
-      const picked = folded ? r.groups.flatMap(g => g.opts.filter(([v], i) => (g.multi ? g.values[i] : g.type === 'toggle' ? g.value : g.value === v)).map(o => o[1])) : [];
+      const picked = folded ? r.groups.flatMap(g => g.opts.filter(([v], i) => (g.multi || g.type === 'conds' ? g.values[i] : g.type === 'toggle' ? g.value : g.value === v)).map(o => o[1])) : [];
       const fresh = ui.prevDone && r.done && !ui.prevDone.has(r.n) ? ' just' : '';
       const appear = ui.prevRows != null && r.n > ui.prevRows ? ' appear' : '';
       h += `<div class="step${r.done ? ' done' : ''}${r.locked ? ' locked' : ''}${folded ? ' folded' : ''}${fresh}${appear}" style="--i:${r.n}"><div class="step-h"${ui.fold && r.done ? ` data-fold="${r.n}" role="button" tabindex="0"` : ''}><span class="step-n">${r.n}</span><span class="step-t">${esc(r.title)}${folded && picked.length ? `<small class="step-sum">${esc(picked.join(' · '))}</small>` : ''}</span>${r.tf ? `<span class="tf ${r.tf === '1m' ? 'm1' : ''}">${r.tf}</span>` : ''}</div>`;
       if (folded) { h += '</div>'; return; }
       r.groups.forEach(g => {
+        if (g.type === 'conds') {
+          /* required conditions: numbered checkbox list, each with a short hint */
+          const got = g.values.filter(Boolean).length, all = g.values.length;
+          h += `<div class="conds${got === all ? ' all' : ''}"><div class="conds-h"><span>${esc(g.title)}</span>${all > 1 ? `<span class="conds-c">${got} از ${all}</span>` : ''}</div>`;
+          g.opts.forEach(([k, text], i) => {
+            const on = g.values[i];
+            h += `<button type="button" class="cond${on ? ' on' : ''}" data-k="${esc(k)}" data-v="${esc(k)}" aria-pressed="${on}"${r.locked ? ' disabled' : ''}><span class="cond-box" aria-hidden="true"></span><span class="cond-t">${esc(text)}${g.hints[i] ? `<small>${esc(g.hints[i])}</small>` : ''}</span></button>`;
+          });
+          h += '</div>';
+          return;
+        }
         h += '<div class="grp">' + (g.sub ? `<div class="grp-l">${esc(g.sub)}</div>` : '') + '<div class="chips">';
         g.opts.forEach(([v, text], i) => {
           const on = g.multi ? g.values[i] : g.type === 'toggle' ? g.value : g.value === v;
@@ -233,7 +244,7 @@
     ['اعتبار SMT', 'NEW SMT', ['SMT دو شرط داره: در لگ آخر باشه، و یه نماد سطح رو سوئیپ کنه (شدو، CRT یا BOX) و نماد دیگه بهش نرسه.', 'اگه نماد دیگه سوئیپ نکرد و مثلاً با دو کلوز بدنه از BSL/SSL رد شد، سوئیپ نیست و SMT نداریم.', 'خواستیم تو F معامله بزنیم، نماد مقابل رو نگاه کنیم که SMT نشه! اگر بشه، F کنسله و روی SMT مانور میدیم.', 'وجود بلاک یا بریکر در جهت مخالف SMT اهمیت داره.', 'قیمت تو بلاک یا بریکره؟ اولویت با بلاک/بریکره، نه SMT خلاف جهت؛ معامله خلاف جهت ممنوعه. (برای همه SMTها)', 'فاصله تا بلاک یا بریکر باید برای فری شدن معامله کافی باشه.']],
     ['مدیریت معامله و دلیوری', '', ['در معامله خلاف جهت دلیوری، واکنش قیمت به ناحیه مهمه.', 'با رسیدن به دلیوری معامله فری میشه، یا اگر قیمت از دلیوری عبور کرد تا تارگت ادامه میدیم.']],
     ['AM', '09:30 – 11:00', ['تو AM سوئینگ رسم نمی‌کنیم.', 'سوئینگ‌هایی که تو AM ساخته شدن، از ساعت ۱۱ به بعد رسم میشن و معتبرن.', 'iFVG که BPR بشه، معتبره.']],
-    ['تأیید ۱ دقیقه · نیمه درست ۵۰٪', '1m', ['بعد از MSS، ناحیه‌ای که منتظرشیم (بریکر، بلاک، F) باید حداقل یه قسمتش تو نیمه درست ۵۰٪ لگ باشه؛ برای بای زیر ۵۰٪، برای سل بالای ۵۰٪. همه‌ش لازم نیست.', 'هیچ قسمتی از بریکر تو نیمه درست نیست؟ صبر می‌کنیم تا لگ بزرگ‌تر بشه و یه قسمتش بیاد تو نیمه درست.', 'بریکر بیرون ۵۰٪ و زیرش (برای بای) سل‌ساید یا اوردر بلاک داریم؟ اگه قیمت فقط تو بریکر PB بشکنه، ورود نمی‌کنیم؛ صبر تا قیمت به همون سل‌ساید یا بلاک داخل نیمه درست برسه.', 'این ۵۰٪ هم تو لگ کوچیک مهمه، هم تو لگ بزرگ.']],
+    ['تأیید ۱ دقیقه · نیمه درست ۵۰٪', '1m', ['بعد از MSS، ناحیه‌ای که منتظرشیم (بریکر، بلاک، F) باید حداقل یه قسمتش تو نیمه درست ۵۰٪ لگ (دیسکانت) باشه؛ برای بای زیر ۵۰٪، برای سل بالای ۵۰٪. همه‌ش لازم نیست.', 'هیچ قسمتی از بریکر تو نیمه درست نیست؟ صبر می‌کنیم تا لگ بزرگ‌تر بشه و یه قسمتش بیاد تو نیمه درست.', 'بریکر بیرون ۵۰٪ و زیرش (برای بای) سل‌ساید یا اوردر بلاک داریم؟ اگه قیمت فقط تو بریکر PB بشکنه، ورود نمی‌کنیم؛ صبر تا قیمت به همون سل‌ساید یا بلاک داخل نیمه درست برسه.', 'این ۵۰٪ هم تو لگ کوچیک مهمه، هم تو لگ بزرگ. ناحیه‌ها در هر دو: BB، OB، FVG، و برای سل BSL مینور، برای بای SSL مینور.']],
     ['ورود دوم', '', ['ورود دوم رو زیر نظر داشته باشیم.', 'اگر قیمت خیلی حرکت کرد، باید برگرده به نیمه درست ۵۰٪ و ناحیه‌ای مثل F، بلاک، سل‌ساید یا بای‌ساید مینور.', 'بعد از سوئیپ سوئینگ مینور، شکست PB دوباره بررسی میشه.', 'اعتبار سناریوی اولیه و آخرین لگ قبل از ورود دوم بررسی میشه.']]
   ];
   const seen = new Set();

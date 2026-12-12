@@ -28,7 +28,7 @@
     altPoi: [['fvg', 'FVG دیگر در NQ'], ['ob', 'بلاک معتبر در NQ']],
     mss: [['f', 'FVG در لگ MSS'], ['if', 'FVG لگ قبل IF شد']],
     leg: [['small', 'کوچک'], ['big', 'بزرگ']],
-    retS: [['ob', 'OB'], ['bb', 'BB'], ['minor', 'BSL / SSL مینور سوئیپ شد']],
+    retS: [['ob', 'OB'], ['bb', 'BB']],
     retB: [['poi', 'POI (OB / FVG / BB)'], ['minor', 'BSL / SSL مینور سوئیپ شد']]
   };
 
@@ -48,8 +48,10 @@
      "not inside an opposite block/breaker" check. Older saved checklists
      keep the old rule so past trades are not re-graded.
      v3 (2026-12-12): the 1m return zone must sit (at least partly) in the
-     correct 50% half of the MSS leg, for small and big legs. */
-  const RULES_V = 3;
+     correct 50% half of the MSS leg, for small and big legs.
+     v4 (2026-12-12): no "MSS leg small/big" and no "block size" questions;
+     refine on 5m is a single optional row. */
+  const RULES_V = 4;
   function set(s, key, value) {
     if (key !== '_model') s._rv = RULES_V;
     const isToggle = TOGGLES.includes(key);
@@ -81,6 +83,9 @@
     };
     const one = (r, key, opts, sub) => r.groups.push({ type: 'one', key, opts, sub, value: s[key] });
     const tog = (r, key, text, sub) => r.groups.push({ type: 'toggle', key, opts: [[key, text]], sub, value: !!s[key] });
+    /* Required conditions: shown as a numbered list of checkboxes with a short hint each. */
+    const conds = (r, title, items) => r.groups.push({ type: 'conds', title, opts: items.map(i => [i[0], i[1]]), hints: items.map(i => i[2] || ''), values: items.map(i => !!s[i[0]]) });
+    const v4 = (s._rv || 1) >= 4;
     const finish = (r, ok) => { r.done = !!ok && !r.locked; open = open && r.done; };
 
     /* ---------- 1. Range ---------- */
@@ -124,11 +129,12 @@
        and it is not inside an opposite block/breaker with room to get free. */
     const smtBlock = (oldDistance) => {
       const needDist = (s._rv || 1) >= 2 || oldDistance;
-      tog(r, 'smtLast', 'در لگ آخر', 'شرط‌های SMT');
-      tog(r, 'smtBoth', 'یک نماد سوئیپ کرد (شدو / CRT / BOX) و نماد دیگر نرسید');
-      if (needDist) tog(r, 'smtDist', 'داخل بلاک یا بریکر مخالف نیست و فاصله تا آن برای فری شدن کافی است');
-      r.notes.push({ kind: 'info', text: 'اگر نماد دیگر سوئیپ نکرد و مثلاً با دو کلوز بدنه از سطح رد شد، سوئیپ نیست و SMT نداریم.' });
-      r.notes.push({ kind: 'info', text: 'قیمت داخل بلاک یا بریکر است؟ اولویت با بلاک/بریکر است، نه SMT خلاف جهت؛ معامله خلاف جهت ممنوع.' });
+      const items = [
+        ['smtLast', 'در لگ آخر است'],
+        ['smtBoth', 'یک نماد سوئیپ کرد (شدو / CRT / BOX) و نماد دیگر نرسید', 'نماد دیگر با دو کلوز بدنه از سطح رد شد؟ سوئیپ نیست؛ SMT نداریم.']
+      ];
+      if (needDist) items.push(['smtDist', 'داخل بلاک یا بریکر مخالف نیست و تا آن جای فری شدن هست', 'قیمت داخل بلاک یا بریکر است؟ اولویت با بلاک/بریکر؛ معامله خلاف جهت ممنوع.']);
+      conds(r, 'شرط‌های SMT · همه لازم است', items);
       return !!s.smtLast && !!s.smtBoth && (!needDist || !!s.smtDist);
     };
     /* Wick sweep: valid only if price comes back, or makes CRT/BOX beyond the wick;
@@ -146,6 +152,11 @@
       const isBlock = s.entry === 'ob' || s.entry === 'bb';
       if (isBlock) r.notes.push({ kind: 'info', text: 'بلاک یا بریکر تا وقتی فیل نشده و پشتش کلوز نخورده معتبر است؛ ورود دوم و سوم هم ممکن است.' });
       if (isBlock && in5m) return true;   // block already drawn on 5m
+      if (isBlock && v4) {
+        one(r, 'refine', OPT.refine, 'ریفاین در ۵ دقیقه (اختیاری)');
+        if (s.refine && s.refine !== 'none') scenario.push('ریفاین ' + label(OPT.refine, s.refine));
+        return true;
+      }
       if (isBlock) {
         one(r, 'bsize', OPT.bsize, 'اندازه بلاک');
         if (s.bsize === 'big') one(r, 'refine', OPT.refine, 'ریفاین در ۵ دقیقه (اختیاری)');
@@ -255,23 +266,36 @@
       if (cancel) return done();
       const m = row('MSS معتبر', '1m');
       one(m, 'mss', OPT.mss);
-      tog(m, 'mssClose', 'کلوز بدنه پشت آخرین شدو');
-      one(m, 'leg', OPT.leg, 'لگ MSS');
-      finish(m, !!s.mss && !!s.mssClose && !!s.leg);
+      if (v4) {
+        conds(m, 'شرط MSS', [['mssClose', 'کلوز بدنه پشت آخرین شدو', 'شدوی بلندتر جدید آمد؟ مرجع، آخرین شدو است.']]);
+        finish(m, !!s.mss && !!s.mssClose);
+      } else {
+        tog(m, 'mssClose', 'کلوز بدنه پشت آخرین شدو');
+        one(m, 'leg', OPT.leg, 'لگ MSS');
+        finish(m, !!s.mss && !!s.mssClose && !!s.leg);
+      }
 
       const big = s.leg === 'big';
       const need50 = (s._rv || 1) >= 3;     // v3: 50% half matters for small legs too
       const b = row(big || need50 ? 'برگشت در نیمه درست ۵۰٪' : 'قیمت برگشت به', '1m');
-      one(b, 'ret', big ? OPT.retB : OPT.retS);
       if (need50) {
-        const half = dir === 'BUY' ? 'زیر ۵۰٪ (دیسکانت)' : dir === 'SELL' ? 'بالای ۵۰٪ (پریمیوم)' : 'در نیمه درست (BUY زیر ۵۰٪، SELL بالای ۵۰٪)';
-        tog(b, 'ret50', 'حداقل بخشی از این ناحیه ' + half + ' لگ MSS است');
-        b.notes.push({ kind: 'info', text: 'کافی است یه قسمت از ناحیه در نیمه درست باشد، نه همه‌اش. اگر هیچ بخشی از بریکر/بلاک در نیمه درست نیست، روی شکست PB همان‌جا وارد نمی‌شویم؛ صبر می‌کنیم تا لگ بزرگ‌تر شود، یا قیمت به سل‌ساید/بای‌ساید یا Order Block داخل نیمه درست برسد.' });
+        /* v3: same zones for small and big legs; minor liquidity follows direction. */
+        const minor = dir === 'SELL' ? 'BSL مینور' : dir === 'BUY' ? 'SSL مینور' : 'BSL / SSL مینور';
+        one(b, 'ret', [['bb', 'BB'], ['ob', 'OB'], ['fvg', 'FVG'], ['minor', minor]]);
+      } else one(b, 'ret', big ? OPT.retB : OPT.retS);
+      if (need50) {
+        const half = dir === 'BUY' ? 'زیر ۵۰٪ (دیسکانت)' : dir === 'SELL' ? 'بالای ۵۰٪ (دیسکانت)' : 'در نیمه درست · دیسکانت (BUY زیر ۵۰٪، SELL بالای ۵۰٪)';
+        if (v4) conds(b, 'شرط ۵۰٪', [['ret50', 'حداقل بخشی از این ناحیه ' + half + ' لگ MSS است', 'یه قسمت کافیه، نه همه‌اش. هیچ بخشی در نیمه درست نیست؟ PB همان‌جا ورود نیست؛ صبر تا لگ بزرگ‌تر شود یا قیمت به نقدینگی مینور / OB داخل نیمه درست برسد.']]);
+        else {
+          tog(b, 'ret50', 'حداقل بخشی از این ناحیه ' + half + ' لگ MSS است');
+          b.notes.push({ kind: 'info', text: 'کافی است یه قسمت از ناحیه در نیمه درست باشد، نه همه‌اش. اگر هیچ بخشی از بریکر/بلاک در نیمه درست نیست، روی شکست PB همان‌جا وارد نمی‌شویم؛ صبر می‌کنیم تا لگ بزرگ‌تر شود، یا قیمت به سل‌ساید/بای‌ساید یا Order Block داخل نیمه درست برسد.' });
+        }
       } else if (big) b.notes.push({ kind: 'info', text: 'کافی است بخشی از POI در نیمه درست باشد و قیمت داخل همان POI برسد.' });
       finish(b, !!s.ret && (!need50 || !!s.ret50));
 
       const p = row('شکست PB', '1m');
-      tog(p, 'pb', 'کلوز بدنه پشت آخرین شدو');
+      if (v4) conds(p, 'شرط ورود', [['pb', 'کلوز بدنه پشت آخرین شدو', 'سوئینگ جدید ساخته شد؟ مرجع PB آپدیت می‌شود.']]);
+      else tog(p, 'pb', 'کلوز بدنه پشت آخرین شدو');
       finish(p, !!s.pb);
       return done();
     }
