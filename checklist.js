@@ -156,6 +156,15 @@
     /* Every SMT: last leg + one symbol sweeps while the other does not reach,
        and it is not inside an opposite block/breaker with room to get free. */
     const smtBlock = (oldDistance) => {
+      if (v8) {
+        /* v8 display: short labels, no hints (a checklist is not the place for explanations). */
+        conds(r, 'شرط‌های SMT · همه لازم است', [
+          ['smtLast', 'در لگ آخر است'],
+          ['smtBoth', 'یک نماد سطح را بدون F گرفت و نماد دیگر نرسید'],
+          ['smtDist', 'قیمت داخل اوردر بلاک نیست']
+        ]);
+        return !!s.smtLast && !!s.smtBoth && !!s.smtDist;
+      }
       if (v6) {
         conds(r, 'شرط‌های SMT · همه لازم است', [
           ['smtLast', 'در لگ آخر است', 'SMT در لگ آخر، FVG و OB همان لگ آخر را نقض می‌کند؛ با SMT معامله می‌کنیم.'],
