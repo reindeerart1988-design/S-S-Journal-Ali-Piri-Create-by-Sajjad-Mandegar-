@@ -105,6 +105,7 @@
       case 'sign-out': Cloud.signOut(); break;
       case 'adm-refresh': renderAdmin(true); break;
       case 'forgot': forgot(); break;
+      case 'subscribe': if ($('#moreDlg').open) $('#moreDlg').close(); $('#subDlg').showModal(); break;
       case 'new-trade': if (!canWrite()) return; openTrade(null, view === 'checklist' ? db.live : null); break;
       case 'cl-reset': db.live = { _model: CL.modelOf(db.live) }; save(); renderLive(); break;
       case 'mon-reset': seen.clear(); renderMonitor(); break;

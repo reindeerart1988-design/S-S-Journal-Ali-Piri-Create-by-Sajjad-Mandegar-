@@ -598,3 +598,11 @@ input[type=date].input,input[type=time].input{color-scheme:dark}
   .checklist .step::before{inset-inline-start:23px}
   .checklist .chip{flex:1 1 auto;justify-content:center;text-align:center}
 }
+
+/* ---------- Subscription dialog (2026-12-16) ---------- */
+.sub-dlg{width:min(400px,calc(100vw - 24px))}
+.sub-dlg .price-box{margin-top:0}
+.sub-dlg .price-box b{font-size:26px;margin:4px 0 8px}
+.tg-btn{display:flex;align-items:center;justify-content:center;margin-top:14px;text-decoration:none;min-height:46px;font-weight:700}
+.sub-open{margin-top:16px}
+.sub-side{font-size:13px;min-height:36px}

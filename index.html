@@ -14,7 +14,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="S&amp;S Journal">
-<link rel="stylesheet" href="styles.css?v=20261216c">
+<link rel="stylesheet" href="styles.css?v=20261216d">
 </head>
 <body>
 <!-- AUTH -->
@@ -40,11 +40,7 @@
       <button class="btn ghost wide" data-action="sign-out">خروج</button>
     </div>
     <p class="auth-msg" id="authMsg"></p>
-    <div class="price-box">
-      <span>اشتراک ماهانه</span>
-      <b>۴۰۰,۰۰۰ تومان</b>
-      <p>جهت تهیه اشتراک به آیدی تلگرام <a href="https://t.me/SajjadMandegar" target="_blank" rel="noopener" dir="ltr">@SajjadMandegar</a> پیام بدهید.</p>
-    </div>
+    <button class="btn ghost wide sub-open" type="button" data-action="subscribe">تهیه اشتراک</button>
   </div>
 </div>
 
@@ -69,6 +65,7 @@
     </nav>
     <label class="acc-pick"><span class="muted">حساب فعال</span><select class="input sm" data-acc-select></select></label>
     <button class="btn gold add-side" data-action="new-trade">+ ثبت معامله</button>
+    <button class="btn ghost sub-side" data-action="subscribe">تهیه اشتراک</button>
     <div class="sync" id="syncState"></div>
     <div class="ny-clock" id="nyClock"></div>
   </aside>
@@ -356,6 +353,19 @@
 <!-- IMAGE VIEWER -->
 <dialog id="imgDlg" class="dlg img-dlg"><button type="button" class="x" data-close>×</button><img id="imgFull" alt=""><p id="imgCap"></p></dialog>
 
+<!-- SUBSCRIPTION -->
+<dialog id="subDlg" class="dlg sub-dlg">
+  <header class="dlg-h"><h2>تهیه اشتراک</h2><button type="button" class="x" data-close aria-label="بستن">×</button></header>
+  <div class="dlg-body">
+    <div class="price-box">
+      <span>اشتراک ماهانه</span>
+      <b>۴۰۰,۰۰۰ تومان</b>
+      <p>برای تهیه یا تمدید اشتراک، در تلگرام به <span dir="ltr" class="en">@SajjadMandegar</span> پیام بدهید.</p>
+    </div>
+    <a class="btn gold wide tg-btn" href="https://t.me/SajjadMandegar" target="_blank" rel="noopener">پیام در تلگرام</a>
+  </div>
+</dialog>
+
 <!-- MORE (mobile) -->
 <dialog id="moreDlg" class="dlg sheet">
   <div class="sheet-list">
@@ -365,6 +375,7 @@
     <button data-view="accounts">حساب‌ها</button>
     <button data-view="roadmap">رودمپ</button>
     <button data-view="settings">تنظیمات</button>
+    <button data-action="subscribe">تهیه اشتراک</button>
     <button data-close>بستن</button>
   </div>
 </dialog>
@@ -374,7 +385,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="checklist.js?v=20261216b"></script>
 <script src="cloud.js?v=20261213a"></script>
-<script src="app.js?v=20261216c"></script>
+<script src="app.js?v=20261216d"></script>
 <script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 </body>
 </html>
