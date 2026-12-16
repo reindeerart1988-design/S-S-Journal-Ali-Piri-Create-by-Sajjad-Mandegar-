@@ -70,8 +70,10 @@
      Last ES F turned IF cancels the F only: a valid NQ block in the same
      direction is still tradable (or an opposite FVG / BPR as before).
      Reminders: MSS candle must not be an inside bar; an SMT against the
-     trade = go breakeven / place no limit. */
-  const RULES_V = 8;
+     trade = go breakeven / place no limit.
+     v9 (2026-12-16): SMT condition 2 = one symbol reached the level and the
+     other one swept it (the sweep must happen in that other symbol). */
+  const RULES_V = 9;
   function set(s, key, value) {
     if (key !== '_model') s._rv = RULES_V;
     const isToggle = TOGGLES.includes(key);
@@ -110,6 +112,7 @@
     const v6 = (s._rv || 1) >= 6;
     const v7 = (s._rv || 1) >= 7;
     const v8 = (s._rv || 1) >= 8;
+    const v9 = (s._rv || 1) >= 9;
     const SMT_RISK = 'SMT همیشه SMT است. اگر خلاف معامله‌ات رخ داد: معامله را فری کن؛ اگر هنوز ورود نداده، لیمیت نگذار. به ریسکش نمی‌ارزد.';
     /* v5: Breaker is not a 15m POI any more (kept for older checklists). */
     const noBB = list => (v5 && !v7 ? list.filter(o => o[0] !== 'bb') : list);
@@ -153,14 +156,15 @@
     const r = rEvent;
     if (r.locked) { finish(r, false); return done(); }
 
-    /* Every SMT: last leg + one symbol sweeps while the other does not reach,
+    /* Every SMT: last leg + one symbol reaches the level and the other sweeps it
+       (up to v8: one symbol sweeps while the other does not reach),
        and it is not inside an opposite block/breaker with room to get free. */
     const smtBlock = (oldDistance) => {
       if (v8) {
         /* v8 display: short labels, no hints (a checklist is not the place for explanations). */
         conds(r, 'شرط‌های SMT · همه لازم است', [
           ['smtLast', 'در لگ آخر است'],
-          ['smtBoth', 'یک نماد سطح را بدون F گرفت و نماد دیگر نرسید'],
+          ['smtBoth', v9 ? 'یک نماد به سطح رسید و نماد دیگر سوئیپ کرد' : 'یک نماد سطح را بدون F گرفت و نماد دیگر نرسید'],
           ['smtDist', 'قیمت داخل اوردر بلاک نیست']
         ]);
         return !!s.smtLast && !!s.smtBoth && !!s.smtDist;
