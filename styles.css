@@ -540,3 +540,61 @@ input[type=date].input,input[type=time].input{color-scheme:dark}
 .cond-t small{font-size:12px;line-height:1.7;color:var(--muted)}
 .step.locked .cond{pointer-events:none}
 .checklist.compact .cond{padding:8px 10px;font-size:13px}
+
+/* ---------- Checklist v2 (2026-12-16): timeline, one open step, help on demand ---------- */
+.checklist{position:relative;gap:6px;padding-inline-start:0}
+.checklist .step{background:none;border:1px solid transparent;border-radius:var(--r-lg);padding:9px 14px;transition:background .25s var(--ease),border-color .25s var(--ease),padding .25s var(--ease)}
+.checklist .step::before{content:'';position:absolute;inset-inline-start:27px;top:40px;bottom:-9px;width:1.5px;background:var(--line-2);border-radius:2px}
+.checklist .step:last-of-type::before{display:none}
+.checklist .step.done::before{background:rgba(60,203,143,.45)}
+.checklist .step-h{margin-bottom:0;gap:12px;min-height:28px}
+.checklist .step-n{position:relative;z-index:1;background:var(--bg);font-size:12px}
+.checklist .step-t{font-size:14.5px}
+.checklist .step.done{border-color:transparent}
+.checklist .step.done .step-t{font-weight:500;color:var(--ink-2)}
+.checklist .step.done.folded:hover{background:var(--surface)}
+.checklist .step.waiting{opacity:.4;cursor:default;padding-block:7px}
+.checklist .step.waiting .step-n{background:none;border-style:dashed}
+.checklist .step.waiting .step-t{font-weight:500;font-size:13.5px}
+.checklist .step.locked:not(.waiting){opacity:.55}
+.checklist .step.folded{padding:9px 14px}
+.checklist .step.active,.checklist .step.done:not(.folded){background:var(--surface);border-color:var(--line-2);padding:16px 16px 18px;margin:4px 0}
+.checklist .step.active{border-color:var(--gold-line);box-shadow:0 0 0 3px var(--gold-dim),var(--shadow)}
+.checklist .step.active .step-n{background:var(--gold);border-color:var(--gold);color:#17130A}
+.checklist .step.active .step-t{font-size:16px;font-weight:700}
+.checklist .step.active::before,.checklist .step.done:not(.folded)::before{display:none}
+.checklist .step:not(.folded) .step-h{margin-bottom:14px}
+.checklist .step-sum{font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.7}
+.checklist .tf{font-size:10.5px;padding:1px 8px;background:none}
+.checklist .step.folded .tf{opacity:.6}
+.checklist .grp{margin-top:14px}
+.checklist .grp:first-of-type{margin-top:0}
+.checklist .grp-l{font-size:12px;letter-spacing:.01em;margin-bottom:8px}
+.checklist .chips{gap:8px}
+.checklist .chip{min-height:40px;padding:6px 18px;border-radius:12px;font-size:14px;background:var(--bg-2)}
+.checklist .chip.on{background:var(--gold);border-color:var(--gold);color:#17130A;font-weight:700}
+.checklist .chip.tog.on::before{background-color:transparent;border-color:currentColor}
+.checklist.compact .chip{min-height:36px;padding:5px 14px;font-size:13.5px}
+.checklist.compact .step.active,.checklist.compact .step.done:not(.folded){background:var(--bg-2);padding:14px}
+.help-b{margin-inline-start:auto;flex:none;width:26px;height:26px;border-radius:50%;border:1px solid var(--line-2);background:none;color:var(--muted);font:600 13px var(--fa);display:grid;place-items:center;transition:all .16s var(--ease)}
+.help-b:hover{color:var(--ink);border-color:var(--muted)}
+.help-b.on{background:rgba(127,167,232,.14);border-color:rgba(127,167,232,.45);color:var(--blue)}
+.help-b + .tf{margin-inline-start:0}
+.help{margin-top:14px;padding:10px 14px;border-radius:var(--r-sm);border-inline-start:2px solid var(--blue);background:rgba(127,167,232,.07);animation:fade-in .25s ease}
+.help p{margin:0;font-size:13px;line-height:1.85;color:var(--ink-2)}
+.help p + p{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line-2)}
+.checklist .conds{margin-top:14px;border:0;background:none;border-radius:0;overflow:visible}
+.checklist .conds-h{padding:0 2px 8px;background:none;border:0;font-size:12px;font-weight:500;color:var(--muted)}
+.checklist .cond{border:1px solid var(--line-2);border-radius:12px;background:var(--bg-2);padding:11px 14px;margin-top:8px;font-size:14px;align-items:center}
+.checklist .conds-h + .cond{margin-top:0;border-top:1px solid var(--line-2)}
+.checklist .cond:hover:not(:disabled){background:var(--raised)}
+.checklist .cond-box{margin-top:0;width:20px;height:20px;border-radius:6px}
+.checklist .cond.on{border-color:rgba(60,203,143,.45);background:var(--pos-dim)}
+.checklist .cond-t small{margin-top:3px}
+.checklist .note{margin-top:14px;border-radius:12px}
+:root[data-theme="light"] .checklist .chip.on,:root[data-theme="light"] .checklist .step.active .step-n{color:#fff}
+@media (max-width:760px){
+  .checklist .step{padding-inline:10px}
+  .checklist .step::before{inset-inline-start:23px}
+  .checklist .chip{flex:1 1 auto;justify-content:center;text-align:center}
+}

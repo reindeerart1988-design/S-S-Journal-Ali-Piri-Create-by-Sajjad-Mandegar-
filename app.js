@@ -148,23 +148,28 @@
       return { ev, html: `<div class="card pending-model"><h3>${esc(CL.MODELS[CL.modelOf(state)].label)}</h3><p class="muted">منطق این مدل در ژورنال قبلی داخل سوپابیس ذخیره شده و هنوز منتقل نشده است. بعد از دریافت کد آن از سوپابیس، اینجا اضافه می‌شود.</p></div>` };
     }
     let h = '';
-    const lastDone = ev.rows.filter(r => r.done).map(r => r.n).pop();
     ev.rows.forEach(r => {
-      /* fold: finished steps collapse to one line (mobile + trade dialog); tap to reopen */
-      const folded = ui.fold && r.done && !ev.cancel && !(ui.open && ui.open.has(r.n));
-      const picked = folded ? r.groups.flatMap(g => g.opts.filter(([v], i) => (g.multi || g.type === 'conds' ? g.values[i] : g.type === 'toggle' ? g.value : g.value === v)).map(o => o[1])) : [];
+      /* One open step at a time: finished steps fold to one line (tap to reopen),
+         upcoming steps show only their title. Explanations (hints, info and
+         reminder notes) stay hidden behind the step's «؟» button. */
+      const waiting = r.locked && !r.done && !ev.cancel;
+      const folded = waiting || (ui.fold && r.done && !ev.cancel && r.n !== ui.keep && !(ui.open && ui.open.has(r.n)));
+      const active = !r.done && !r.locked;
+      const picked = folded && !waiting ? r.groups.flatMap(g => g.opts.filter(([v], i) => (g.multi || g.type === 'conds' ? g.values[i] : g.type === 'toggle' ? g.value : g.value === v)).map(o => o[1])) : [];
       const fresh = ui.prevDone && r.done && !ui.prevDone.has(r.n) ? ' just' : '';
       const appear = ui.prevRows != null && r.n > ui.prevRows ? ' appear' : '';
-      h += `<div class="step${r.done ? ' done' : ''}${r.locked ? ' locked' : ''}${folded ? ' folded' : ''}${fresh}${appear}" style="--i:${r.n}"><div class="step-h"${ui.fold && r.done ? ` data-fold="${r.n}" role="button" tabindex="0"` : ''}><span class="step-n">${r.n}</span><span class="step-t">${esc(r.title)}${folded && picked.length ? `<small class="step-sum">${esc(picked.join(' · '))}</small>` : ''}</span>${r.tf ? `<span class="tf ${r.tf === '1m' ? 'm1' : ''}">${r.tf}</span>` : ''}</div>`;
+      const tips = r.notes.filter(nt => nt.kind === 'info' || nt.kind === 'remind');
+      const hasHelp = !folded && (tips.length || r.groups.some(g => g.type === 'conds' && g.hints.some(Boolean)));
+      const help = hasHelp && ui.help && ui.help.has(r.n);
+      h += `<div class="step${r.done ? ' done' : ''}${r.locked ? ' locked' : ''}${active ? ' active' : ''}${folded ? ' folded' : ''}${waiting ? ' waiting' : ''}${fresh}${appear}" data-n="${r.n}" style="--i:${r.n}"><div class="step-h"${ui.fold && r.done ? ` data-fold="${r.n}" role="button" tabindex="0"` : ''}><span class="step-n">${r.n}</span><span class="step-t">${esc(r.title)}${folded && picked.length ? `<small class="step-sum">${esc(picked.join(' · '))}</small>` : ''}</span>${hasHelp ? `<button type="button" class="help-b${help ? ' on' : ''}" data-help="${r.n}" aria-expanded="${!!help}" aria-label="توضیح این مرحله" title="توضیح">؟</button>` : ''}${r.tf ? `<span class="tf ${r.tf === '1m' ? 'm1' : ''}">${r.tf}</span>` : ''}</div>`;
       if (folded) { h += '</div>'; return; }
       r.groups.forEach(g => {
         if (g.type === 'conds') {
-          /* required conditions: numbered checkbox list, each with a short hint */
           const got = g.values.filter(Boolean).length, all = g.values.length;
           h += `<div class="conds${got === all ? ' all' : ''}"><div class="conds-h"><span>${esc(g.title)}</span>${all > 1 ? `<span class="conds-c">${got} از ${all}</span>` : ''}</div>`;
           g.opts.forEach(([k, text], i) => {
             const on = g.values[i];
-            h += `<button type="button" class="cond${on ? ' on' : ''}" data-k="${esc(k)}" data-v="${esc(k)}" aria-pressed="${on}"${r.locked ? ' disabled' : ''}><span class="cond-box" aria-hidden="true"></span><span class="cond-t">${esc(text)}${g.hints[i] ? `<small>${esc(g.hints[i])}</small>` : ''}</span></button>`;
+            h += `<button type="button" class="cond${on ? ' on' : ''}" data-k="${esc(k)}" data-v="${esc(k)}" aria-pressed="${on}"${r.locked ? ' disabled' : ''}><span class="cond-box" aria-hidden="true"></span><span class="cond-t">${esc(text)}${help && g.hints[i] ? `<small>${esc(g.hints[i])}</small>` : ''}</span></button>`;
           });
           h += '</div>';
           return;
@@ -177,7 +182,8 @@
         });
         h += '</div></div>';
       });
-      r.notes.forEach(nt => { h += `<div class="note ${nt.kind}">${esc(nt.text)}</div>`; });
+      r.notes.filter(nt => nt.kind !== 'info' && nt.kind !== 'remind').forEach(nt => { h += `<div class="note ${nt.kind}">${esc(nt.text)}</div>`; });
+      if (help && tips.length) h += `<div class="help">${tips.map(nt => `<p>${esc(nt.text)}</p>`).join('')}</div>`;
       h += '</div>';
     });
     if (ev.cancel) h += `<div class="cancel${ui.prevCancel ? '' : ' shake'}">✕ ${esc(ev.cancel.text)}</div>`;
@@ -185,10 +191,10 @@
   }
   /* Mount picker + checklist. `getState` returns the live object; `setState` replaces it on model change. */
   function mountChecklist(pickEl, el, getState, setState, after) {
-    const ui = { open: new Set(), prevDone: null, prevRows: null, prevCancel: false };
+    const ui = { open: new Set(), help: new Set(), keep: null, prevDone: null, prevRows: null, prevCancel: false };
     const draw = () => {
       const state = getState();
-      ui.fold = el.classList.contains('compact') || window.innerWidth < 760;
+      ui.fold = true;
       pickEl.innerHTML = modelsHTML(state);
       const r = checklistHTML(state, ui); el.innerHTML = r.html;
       ui.prevDone = new Set(r.ev.rows.filter(x => x.done).map(x => x.n));
@@ -198,12 +204,15 @@
     pickEl.onclick = e => {
       const b = e.target.closest('[data-model]'); if (!b) return;
       if (CL.modelOf(getState()) === b.dataset.model) return;
-      setState({ _model: b.dataset.model }); draw();
+      setState({ _model: b.dataset.model }); ui.open.clear(); ui.help.clear(); ui.keep = null; draw();
     };
     el.onclick = e => {
+      const q = e.target.closest('[data-help]');
+      if (q) { const n = +q.dataset.help; ui.help.has(n) ? ui.help.delete(n) : ui.help.add(n); draw(); return; }
       const f = e.target.closest('[data-fold]');
       if (f && !e.target.closest('[data-k]')) { const n = +f.dataset.fold; ui.open.has(n) ? ui.open.delete(n) : ui.open.add(n); draw(); return; }
       const b = e.target.closest('[data-k]'); if (!b || b.disabled) return;
+      const st = b.closest('.step'); ui.keep = st ? +st.dataset.n : null;   // the step being edited stays open
       CL.set(getState(), b.dataset.k, b.dataset.v); draw();
     };
     draw();
