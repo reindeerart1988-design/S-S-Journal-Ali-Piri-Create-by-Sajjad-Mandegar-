@@ -65,8 +65,13 @@
      v7 (2026-12-13): Breaker is a 15m POI again (pre-market delivery and
      entry zone). 1m: MSS can be the main MSS or an internal MSS; the
      internal one breaks an F / turns the earlier Fs into IF like the main
-     one, and PB breaks (entry) before price reaches the main MSS. */
-  const RULES_V = 7;
+     one, and PB breaks (entry) before price reaches the main MSS.
+     v8 (2026-12-16): correlation with ES is only for FVG, never for blocks.
+     Last ES F turned IF cancels the F only: a valid NQ block in the same
+     direction is still tradable (or an opposite FVG / BPR as before).
+     Reminders: MSS candle must not be an inside bar; an SMT against the
+     trade = go breakeven / place no limit. */
+  const RULES_V = 8;
   function set(s, key, value) {
     if (key !== '_model') s._rv = RULES_V;
     const isToggle = TOGGLES.includes(key);
@@ -104,6 +109,8 @@
     const v5 = (s._rv || 1) >= 5;
     const v6 = (s._rv || 1) >= 6;
     const v7 = (s._rv || 1) >= 7;
+    const v8 = (s._rv || 1) >= 8;
+    const SMT_RISK = 'SMT همیشه SMT است. اگر خلاف معامله‌ات رخ داد: معامله را فری کن؛ اگر هنوز ورود نداده، لیمیت نگذار. به ریسکش نمی‌ارزد.';
     /* v5: Breaker is not a 15m POI any more (kept for older checklists). */
     const noBB = list => (v5 && !v7 ? list.filter(o => o[0] !== 'bb') : list);
     const SMT_LAST = 'اگر در لگ آخر SMT شکل بگیرد، FVG و OB همین لگ آخر نقض می‌شوند؛ روی آن‌ها معامله نمی‌کنیم و با SMT معامله می‌کنیم. بلاک لگ‌های قبلی با SMT نقض نمی‌شود.';
@@ -283,9 +290,15 @@
         cancel = { text: 'عدم همبستگی · F نزدک معتبر نیست. سناریو کنسل.' };
       } else if (s.fState === 'esIf') {
         const opp = dir === 'BUY' ? 'نزولی' : 'صعودی';
-        z.notes.push({ kind: 'warn', text: 'ادامه‌دهنده کنسل شد · در NQ دنبال POI ' + opp + ' باش.' });
-        one(z, 'oppPoi', [['fvg', 'FVG ' + opp], ['bpr', 'ناحیه BPR']], 'POI ' + opp + ' در NQ');
-        if (s.oppPoi) dir = dir === 'BUY' ? 'SELL' : 'BUY';
+        if (v8) {
+          z.notes.push({ kind: 'warn', text: 'F کنسل شد، نه بلاک · همبستگی فقط برای F است. بلاک معتبر NQ در همان جهت هنوز قابل معامله است؛ یا در NQ دنبال POI ' + opp + ' باش.' });
+          one(z, 'oppPoi', [['ob', 'بلاک معتبر در NQ · همان جهت'], ['fvg', 'FVG ' + opp], ['bpr', 'ناحیه BPR ' + opp]], 'ناحیه بعدی در NQ');
+        } else {
+          z.notes.push({ kind: 'warn', text: 'ادامه‌دهنده کنسل شد · در NQ دنبال POI ' + opp + ' باش.' });
+          one(z, 'oppPoi', [['fvg', 'FVG ' + opp], ['bpr', 'ناحیه BPR']], 'POI ' + opp + ' در NQ');
+        }
+        if (s.oppPoi && s.oppPoi !== 'ob') dir = dir === 'BUY' ? 'SELL' : 'BUY';
+        if (s.oppPoi === 'ob') zok = true;
         if (s.oppPoi === 'fvg') apex = true;
         if (s.oppPoi === 'bpr') zok = true;
       }
@@ -305,7 +318,7 @@
       if (s.fState === 'ok' || s.altPoi === 'fvg' || s.oppPoi === 'fvg') {
         z.notes.push({ kind: 'remind', text: v5 ? 'موقع برگشت قیمت به F، ES را نگاه کن: SMT جدید در لگ آخر = F کنسل و با SMT معامله می‌کنیم.' : 'موقع برگشت قیمت به F، ES را نگاه کن: SMT جدید = F کنسل.' });
       }
-      if (s.fState) scenario.push(label(OPT.fState, s.fState) + (s.oppPoi ? ' → ' + (s.oppPoi === 'bpr' ? 'BPR' : 'FVG') + ' خلاف جهت' : '') + (s.altPoi ? ' → ' + label(OPT.altPoi, s.altPoi) : ''));
+      if (s.fState) scenario.push(label(OPT.fState, s.fState) + (s.oppPoi === 'ob' ? ' → بلاک معتبر NQ در همان جهت' : s.oppPoi ? ' → ' + (s.oppPoi === 'bpr' ? 'BPR' : 'FVG') + ' خلاف جهت' : '') + (s.altPoi ? ' → ' + label(OPT.altPoi, s.altPoi) : ''));
       finish(z, zok && !cancel);
     }
     return oneMinute();
@@ -321,6 +334,8 @@
         const c = [['mssClose', 'کلوز بدنه پشت آخرین شدو', 'شدوی بلندتر جدید آمد؟ مرجع، آخرین شدو است.']];
         if (s.mssType === 'int') c.push(['mssInt', 'قبل از رسیدن به MSS اصلی، PB شکست و ورود داد', 'قیمت اول به MSS اصلی رسید؟ این MSS اینترنال نیست؛ «MSS اصلی» را انتخاب کن.']);
         conds(m, s.mssType === 'int' ? 'شرط‌های MSS اینترنال' : 'شرط MSS', c);
+        if (v8) m.notes.push({ kind: 'remind', text: 'دقت کن: کندل MSS باید واضح باشد و اینساید بار نباشد.' });
+        if (v8 && s.mssType === 'int') m.notes.push({ kind: 'remind', text: SMT_RISK });
         finish(m, !!s.mssType && !!s.mss && !!s.mssClose && (s.mssType !== 'int' || !!s.mssInt));
         /* Internal MSS: PB already broke before the main MSS = entry. No 50% return / PB rows. */
         if (s.mssType === 'int') {
@@ -359,6 +374,7 @@
       const p = row('شکست PB', '1m');
       if (v4) conds(p, 'شرط ورود', [['pb', 'کلوز بدنه پشت آخرین شدو', 'سوئینگ جدید ساخته شد؟ مرجع PB آپدیت می‌شود.']]);
       else tog(p, 'pb', 'کلوز بدنه پشت آخرین شدو');
+      if (v8) p.notes.push({ kind: 'remind', text: SMT_RISK });
       finish(p, !!s.pb);
       return done();
     }
