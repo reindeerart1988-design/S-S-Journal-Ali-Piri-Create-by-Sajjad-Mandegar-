@@ -72,8 +72,13 @@
      Reminders: MSS candle must not be an inside bar; an SMT against the
      trade = go breakeven / place no limit.
      v9 (2026-12-16): SMT condition 2 = one symbol reached the level and the
-     other one swept it (the sweep must happen in that other symbol). */
-  const RULES_V = 9;
+     other one swept it (the sweep must happen in that other symbol).
+     v10 (2026-12-21): texts only, scoring unchanged. A new leg ends the POIs
+     of the earlier legs (last leg, last F, last block), so the reminder no
+     longer says that earlier blocks survive an SMT. A swing inside the
+     pre-market is a valid BSL / SSL only when it is external and has a
+     delivery behind it. */
+  const RULES_V = 10;
   function set(s, key, value) {
     if (key !== '_model') s._rv = RULES_V;
     const isToggle = TOGGLES.includes(key);
@@ -113,10 +118,11 @@
     const v7 = (s._rv || 1) >= 7;
     const v8 = (s._rv || 1) >= 8;
     const v9 = (s._rv || 1) >= 9;
+    const v10 = (s._rv || 1) >= 10;
     const SMT_RISK = 'SMT همیشه SMT است. اگر خلاف معامله‌ات رخ داد: معامله را فری کن؛ اگر هنوز ورود نداده، لیمیت نگذار. به ریسکش نمی‌ارزد.';
     /* v5: Breaker is not a 15m POI any more (kept for older checklists). */
     const noBB = list => (v5 && !v7 ? list.filter(o => o[0] !== 'bb') : list);
-    const SMT_LAST = 'اگر در لگ آخر SMT شکل بگیرد، FVG و OB همین لگ آخر نقض می‌شوند؛ روی آن‌ها معامله نمی‌کنیم و با SMT معامله می‌کنیم. بلاک لگ‌های قبلی با SMT نقض نمی‌شود.';
+    const SMT_LAST = 'اگر در لگ آخر SMT شکل بگیرد، FVG و OB همین لگ آخر نقض می‌شوند؛ روی آن‌ها معامله نمی‌کنیم و با SMT معامله می‌کنیم. ' + (v10 ? 'با لگ جدید، POIهای لگ قبل دیگر اعتبار ندارند.' : 'بلاک لگ‌های قبلی با SMT نقض نمی‌شود.');
     const finish = (r, ok) => { r.done = !!ok && !r.locked; open = open && r.done; };
 
     /* ---------- 1. Range ---------- */
@@ -131,7 +137,7 @@
       finish(r1, true);
       const r = row('دلیوری‌ام چیه؟', '15m');
       one(r, 'delivery', noBB(OPT.delivery));
-      r.notes.push({ kind: 'info', text: v5 && !v7 ? 'داخل محدوده فقط دلیوری FVG یا OB؛ BSL/SSL جدید برای سوئیپ رسم نمی‌شود.' : 'داخل محدوده فقط دلیوری FVG، OB یا Breaker؛ BSL/SSL جدید برای سوئیپ رسم نمی‌شود.' });
+      r.notes.push({ kind: 'info', text: v10 ? 'داخل محدوده: دلیوری FVG، OB یا Breaker. سوئینگ داخل پری‌مارکت فقط وقتی BSL/SSL معتبر است که اکسترنال باشد و پشتش دلیوری باشد.' : v5 && !v7 ? 'داخل محدوده فقط دلیوری FVG یا OB؛ BSL/SSL جدید برای سوئیپ رسم نمی‌شود.' : 'داخل محدوده فقط دلیوری FVG، OB یا Breaker؛ BSL/SSL جدید برای سوئیپ رسم نمی‌شود.' });
       if (s.delivery) scenario.push('دلیوری ' + label(OPT.delivery, s.delivery));
       finish(r, !!s.delivery);
       return oneMinute();
