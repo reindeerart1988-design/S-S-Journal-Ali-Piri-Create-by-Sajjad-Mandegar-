@@ -33,8 +33,9 @@
   function uid() { return (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)); }
   function num(v) { return (v === '' || v == null || isNaN(+v) ? null : +v); }
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const money = (v, sign = true) => { if (v == null || !isFinite(v)) return '—'; const a = Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 2 }); return (v < 0 ? '−$' : (sign && v > 0 ? '+$' : '$')) + a; };
-  const rr = v => (v == null || !isFinite(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + 'R');
+  const money = (v, sign = true) => { if (v == null || !isFinite(v)) return '—'; const a = Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 2 }); return '\u2066' + (v < 0 ? '−$' : (sign && v > 0 ? '+$' : '$')) + a + '\u2069'; };   // isolated so the sign and $ stay on the left inside Persian text
+  const rr = v => (v == null || !isFinite(v) ? '—' : '\u2066' + (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + 'R\u2069');
+  const short = v => { const a = Math.abs(v), s = v < 0 ? '−' : v > 0 ? '+' : ''; return '\u2066' + s + (a >= 1000 ? (a / 1000).toFixed(1) + 'k' : Math.round(a)) + '\u2069'; };
   const pct = (v, d = 0) => (v == null || !isFinite(v) ? '—' : (v * 100).toFixed(d) + '%');
   const cls = v => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
   let toastT;
@@ -77,7 +78,28 @@
     const p = nyParts();
     $('#nyClock').innerHTML = `<span class="muted">نیویورک</span><span class="t">${p.time}<small class="muted">:${p.sec}</small></span><span class="s">${session(p.time)}</span>`;
   }
-  tickClock(); setInterval(tickClock, 1000);
+  /* Day ribbon: the New York trading day from 00:00 to 16:00 with the current time on it. */
+  const DAY_END = 960;
+  const hm = m => (m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') + ' ساعت' : m + ' دقیقه');
+  let ribbonKey = '';
+  function paintRibbon() {
+    const p = nyParts();
+    if (ribbonKey === p.date + p.time) return;
+    ribbonKey = p.date + p.time;
+    const [h, m] = p.time.split(':').map(Number), t = h * 60 + m;
+    const we = new Date(p.date + 'T12:00:00').getDay() % 6 === 0;
+    const at = x => (100 * x / DAY_END).toFixed(2);
+    const now = we || t >= DAY_END ? null : t;
+    const say = we ? ['آخر هفته', ''] : t < 570 ? ['پری‌مارکت', 'تا باز شدن نیویورک ' + hm(570 - t)] : t < 660 ? ['NY AM', 'تا پایان AM ' + hm(660 - t)] : t < DAY_END ? ['NY PM', 'تا پایان سشن ' + hm(DAY_END - t)] : ['خارج سشن', 'پری‌مارکت بعدی ساعت 00:00'];
+    const zone = (a, b, c, l) => `<span class="rb-z ${c}${now != null && t >= a && t < b ? ' on' : ''}" style="left:${at(a)}%;width:${at(b - a)}%"><em>${l}</em></span>`;
+    const html = `<div class="rb-s"><b>${say[0]}</b><span>${say[1]}</span></div>
+      <div class="rb-t" dir="ltr">${zone(0, 570, 'pre', 'Pre-Market')}${zone(570, 660, 'am', 'AM')}${zone(660, DAY_END, 'pm', 'PM')}
+        ${now == null ? '' : `<i class="rb-now" style="left:${at(now)}%"></i>`}
+        ${[[0, '00:00'], [510, '08:30'], [570, '09:30'], [660, '11:00'], [DAY_END, '16:00']].map(([x, l]) => `<small class="en${x === 510 || x === 660 ? ' lo' : ''}" style="left:${at(x)}%">${l}</small>`).join('')}</div>`;
+    $$('[data-ribbon]').forEach(el => { el.innerHTML = html; });
+  }
+  const tick = () => { tickClock(); paintRibbon(); };
+  tick(); setInterval(tick, 1000);
 
   /* ---------------- Router ---------------- */
   let view = 'dashboard';
@@ -235,12 +257,13 @@
     const target = ev.cancel ? 100 : p, from = prevVerdict.pct;
     prevVerdict = { state, pct: target };
     v.className = 'verdict ' + state + (changed ? ' flash' : '');
-    v.innerHTML = `<span class="lbl">وضعیت</span><span class="big">${big}</span>
+    v.innerHTML = `<div class="v-top"><div class="ring"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" pathLength="100"/><circle class="arc" cx="32" cy="32" r="28" pathLength="100" style="stroke-dashoffset:${100 - from}"/></svg><b class="en">${ev.cancel ? '✕' : ev.ready ? '✓' : ev.progress}</b></div>
+      <div><span class="lbl">${ev.cancel || ev.ready || ev.pending ? 'وضعیت' : 'مرحله‌ی کامل'}</span><span class="big">${big.replace('✓ ', '')}</span></div></div>
       ${ev.direction ? `<span class="tag ${ev.direction}">${ev.direction}</span>` : ''}
       <div class="scn">${esc(ev.scenario || 'از مرحله اول شروع کن')}</div>
-      <div class="prog"><i style="width:${from}%"></i></div>${btn}
+      ${btn}
       ${ev.ready ? '<p class="muted" style="margin:10px 0 0;font-size:12.5px">دلیل ورود را هنگام ثبت بنویس.</p>' : ''}`;
-    requestAnimationFrame(() => requestAnimationFrame(() => { const i = v.querySelector('.prog i'); if (i) i.style.width = target + '%'; }));
+    requestAnimationFrame(() => requestAnimationFrame(() => { const i = v.querySelector('.arc'); if (i) i.style.strokeDashoffset = 100 - target; }));
   }
 
   /* ---------------- Market Monitor ---------------- */
@@ -260,12 +283,21 @@
   const seen = new Set();
   function renderMonitor() {
     $('#monitor').innerHTML = MONITOR.map(([t, en, items], i) =>
-      `<div class="mon"><h3>${esc(t)}${en ? ` <span class="en">${en}</span>` : ''}</h3><ul>${items.map((x, j) => `<li data-m="${i}-${j}" class="${seen.has(i + '-' + j) ? 'seen' : ''}">${esc(x)}</li>`).join('')}</ul></div>`
+      `<div class="mon" data-c="${i}"><h3>${esc(t)}${en ? ` <span class="en">${en}</span>` : ''}<span class="mon-c en"></span></h3><ul>${items.map((x, j) => `<li data-m="${i}-${j}" class="${seen.has(i + '-' + j) ? 'seen' : ''}">${esc(x)}</li>`).join('')}</ul></div>`
     ).join('') + '<div class="mon mon-foot">LAST LEG · LAST FVG · NEW SMT</div>';
+    paintMonProg();
+  }
+  function paintMonProg() {
+    const total = MONITOR.reduce((s, m) => s + m[2].length, 0);
+    MONITOR.forEach((m, i) => {
+      const n = m[2].filter((_, j) => seen.has(i + '-' + j)).length, el = $(`#monitor [data-c="${i}"]`);
+      el.classList.toggle('full', n === m[2].length); $('.mon-c', el).textContent = n + '/' + m[2].length;
+    });
+    $('#monProg').innerHTML = `<div class="track"><div class="fill" style="width:${100 * seen.size / total}%"></div></div><span><b class="en">${seen.size}</b> از <b class="en">${total}</b> مورد مرور شد</span>`;
   }
   $('#monitor').addEventListener('click', e => {
     const li = e.target.closest('[data-m]'); if (!li) return;
-    const k = li.dataset.m; seen.has(k) ? seen.delete(k) : seen.add(k); li.classList.toggle('seen');
+    const k = li.dataset.m; seen.has(k) ? seen.delete(k) : seen.add(k); li.classList.toggle('seen'); paintMonProg();
   });
 
   /* ---------------- Stats ---------------- */
@@ -314,8 +346,13 @@
     const st = stats(list);
     $('#dashSub').textContent = [db.settings.name, a.name, range === 'all' ? 'کل دوره' : range + ' روز اخیر'].filter(Boolean).join(' · ');
     renderHero(a, all);
+    const n3 = st.wins + st.losses + st.be;
+    $('#leadNet').innerHTML = `<span class="k">سود / زیان خالص</span><span class="lead-v">${cnt(st.net, 'whole', cls(st.net))}</span>
+      <span class="lead-b">موجودی <b class="en">${money(balanceOf(a), false)}</b></span>
+      ${n3 ? `<div class="wl" role="img" aria-label="${st.wins} سود، ${st.be} سر به سر، ${st.losses} ضرر">${[['w', st.wins], ['b', st.be], ['l', st.losses]].filter(x => x[1]).map(([c, v]) => `<i class="${c}" style="flex:${v}"></i>`).join('')}</div>
+      <div class="wl-l"><span><b class="en">${st.wins}</b> سود</span>${st.be ? `<span><b class="en">${st.be}</b> سر به سر</span>` : ''}<span><b class="en">${st.losses}</b> ضرر</span></div>` : ''}`;
+    countUp($('#leadNet'));
     $('#kpis').innerHTML = [
-      ['hero', 'سود / زیان خالص', cnt(st.net, 'money', cls(st.net)), `موجودی: <span class="en">${money(balanceOf(a), false)}</span>`],
       ['', 'نرخ برد', cnt(st.wr, 'pct'), `<span class="en">${st.wins}W · ${st.losses}L</span>`],
       ['', 'میانگین R', cnt(st.avgR, 'r', cls(st.avgR)), `جمع: <span class="en">${rr(st.totR)}</span>`],
       ['', 'Profit Factor', st.pf === Infinity ? '∞' : cnt(st.pf, 'dec'), 'سود ناخالص ÷ ضرر ناخالص'],
@@ -329,11 +366,27 @@
     $('#byScenario').innerHTML = barsHTML(Object.entries(groups).map(([k, v]) => [k, stats(v)]).sort((x, y) => y[1].n - x[1].n).slice(0, 6)) || '<div class="empty">هنوز معامله‌ای با چک‌لیست ثبت نشده.</div>';
     const rec = [...list].reverse().slice(0, 5);
     $('#recent').innerHTML = rec.length ? '<div class="trade-list mini">' + rec.map(tradeRow).join('') + '</div>' : '<div class="empty">معامله‌ای در این بازه نیست.<br><button class="btn gold" style="margin-top:12px" data-action="new-trade">ثبت اولین معامله</button></div>';
+    hours(list);
     const ses = {}; list.forEach(t => { const k = sessionOf(t); (ses[k] = ses[k] || []).push(t); });
-    $('#bySession').innerHTML = barsHTML(Object.entries(ses).map(([k, v]) => [k, stats(v)]).sort((x, y) => y[1].n - x[1].n)) || '<div class="empty">معامله‌ای در این بازه نیست.</div>';
+    $('#bySession').innerHTML = barsHTML(Object.entries(ses).map(([k, v]) => [k, stats(v)]).sort((x, y) => y[1].n - x[1].n));
+  }
+  /* Entry time vs. result: one dot per trade, 07:00–16:00 New York, wins stack up and losses down. */
+  function hours(list) {
+    const A = 420, B = 960, STEP = 10, cols = {};
+    const mins = t => { const [h, m] = (t.time || '').split(':').map(Number); return h * 60 + m; };
+    const inn = list.filter(t => mins(t) >= A && mins(t) < B);
+    inn.forEach(t => { const k = Math.floor((mins(t) - A) / STEP), s = t.result === 'win' ? 1 : t.result === 'loss' ? -1 : 0; const c = (cols[k] = cols[k] || { 1: [], '-1': [], 0: [] }); c[s].push(t); });
+    const mx = Math.max(1, ...Object.values(cols).map(c => Math.max(c[1].length, c[-1].length)));
+    const gap = Math.min(13, 62 / mx), x = m => 100 * (m - A) / (B - A);
+    const dot = (t, k, s, i) => { const off = s ? s * (12 + i * gap) : 0; return `<button type="button" class="hd ${t.result}" data-trade="${t.id}" style="left:${x(A + (+k + .5) * STEP).toFixed(2)}%;top:calc(50% - ${off.toFixed(1)}px)" title="${t.date} · ${t.time} · ${rr(num(t.r))} · ${money(net(t))}" aria-label="${t.date} ${t.time} ${RESULT[t.result] || ''}"></button>`; };
+    const out = list.length - inn.length;
+    $('#byHour').innerHTML = inn.length ? `<div class="hr-p" dir="ltr">${[[A, 570, 'pre', 'Pre-Market'], [570, 660, 'am', 'AM'], [660, B, 'pm', 'PM']].map(([a, b, c, l]) => `<span class="hr-z ${c}" style="left:${x(a)}%;width:${x(b) - x(a)}%"><em>${l}</em></span>`).join('')}
+      <i class="hr-0"></i>${Object.entries(cols).map(([k, c]) => [1, 0, -1].map(s => c[s].map((t, i) => dot(t, k, s, i)).join('')).join('')).join('')}</div>
+      <div class="hr-x" dir="ltr">${[7, 8, 9.5, 11, 12, 13, 14, 15, 16].map(h => `<small class="en" style="left:${x(h * 60)}%">${String(Math.floor(h)).padStart(2, '0')}:${h % 1 ? '30' : '00'}</small>`).join('')}</div>
+      ${out ? `<p class="muted hr-o">${out} معامله خارج از این ساعت‌هاست.</p>` : ''}` : '<div class="empty">معامله‌ای در این بازه نیست.</div>';
   }
   /* Count-up numbers: rendered at 0, animated to the real value. */
-  const FMT = { money: v => money(v), pct: v => pct(v), r: v => rr(v), dec: v => v.toFixed(2), int: v => String(Math.round(v)) };
+  const FMT = { money: v => money(v), whole: v => money(Math.round(v)), pct: v => pct(v), r: v => rr(v), dec: v => v.toFixed(2), int: v => String(Math.round(v)) };
   const cnt = (v, f, c = '') => (v == null || !isFinite(v) ? '—' : `<span class="en ${c}" data-count="${v}" data-fmt="${f}">${FMT[f](0)}</span>`);
   function countUp(root) {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -409,7 +462,8 @@
       <g clip-path="url(#eqclip)"><path d="${line} L${x(n)} ${H} L${x(0)} ${H}Z" fill="url(#eqg)"/>
       <path d="${line}" fill="none" style="stroke:${c}" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></g></svg>
       <span class="eq-dot end" style="left:${x(n) / W * 100}%;top:${y(pts[n]) / H * 100}%;background:${c}"></span>
-      <span class="eq-guide" hidden></span><span class="eq-dot hov" hidden style="background:${c}"></span><div class="eq-tip" hidden></div>`;
+      ${[0.25, 0.5, 0.75].map(f => `<small class="eq-y en" style="top:${f * 100}%">${money(Math.round(min + span * (H - P - H * f) / (H - 2 * P)), false)}</small>`).join('')}
+      <div class="eq-x en" dir="ltr"><small>${list[0].date}</small><small>${list[list.length - 1].date}</small></div><span class="eq-guide" hidden></span><span class="eq-dot hov" hidden style="background:${c}"></span><div class="eq-tip" hidden></div>`;
     const guide = el.querySelector('.eq-guide'), dot = el.querySelector('.eq-dot.hov'), tip = el.querySelector('.eq-tip');
     const show = clientX => {
       const r = el.getBoundingClientRect();
@@ -448,7 +502,8 @@
   }
   function table(title, rows) {
     if (!rows.length) return '';
-    return `<div class="card"><div class="card-h"><h3>${title}</h3></div><table class="tbl"><thead><tr><th></th><th>تعداد</th><th>برد</th><th>R میانگین</th><th>خالص</th></tr></thead><tbody>${rows.map(([k, s]) => `<tr><td>${esc(k)}</td><td class="en">${s.n}</td><td class="en">${pct(s.wr)}</td><td class="en ${cls(s.avgR)}">${rr(s.avgR)}</td><td class="en ${cls(s.net)}">${money(s.net)}</td></tr>`).join('')}</tbody></table></div>`;
+    const mx = Math.max(1, ...rows.map(x => Math.abs(x[1].net)));
+    return `<div class="card"><div class="card-h"><h3>${title}</h3></div><table class="tbl"><thead><tr><th></th><th>تعداد</th><th>برد</th><th>R میانگین</th><th>خالص</th></tr></thead><tbody>${rows.map(([k, s]) => `<tr><td>${esc(k)}<i class="tb ${cls(s.net)}" style="width:${(100 * Math.abs(s.net) / mx).toFixed(1)}%"></i></td><td class="en">${s.n}</td><td class="en">${pct(s.wr)}</td><td class="en ${cls(s.avgR)}">${rr(s.avgR)}</td><td class="en ${cls(s.net)}">${money(s.net)}</td></tr>`).join('')}</tbody></table></div>`;
   }
   function group(list, fn, order) {
     const g = {}; list.forEach(t => { const k = fn(t); if (k != null) (g[k] = g[k] || []).push(t); });
@@ -466,24 +521,24 @@
     const rs = list.map(t => num(t.r)).filter(v => v != null);
     const card = (k, v, c = '') => `<div class="kpi"><span class="k">${k}</span><span class="v ${c}">${v}</span></div>`;
     const days = ['یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه'];
-    const buckets = [['≤ −1R', v => v <= -1], ['−1R تا 0', v => v > -1 && v < 0], ['0', v => v === 0], ['0 تا 1R', v => v > 0 && v < 1], ['1R تا 2R', v => v >= 1 && v < 2], ['2R تا 3R', v => v >= 2 && v < 3], ['≥ 3R', v => v >= 3]];
+    const buckets = [['≤ −1R', v => v <= -1], ['−1R … 0', v => v > -1 && v < 0], ['0', v => v === 0], ['0 … 1R', v => v > 0 && v < 1], ['1R … 2R', v => v >= 1 && v < 2], ['2R … 3R', v => v >= 2 && v < 3], ['≥ 3R', v => v >= 3]];
     const dist = buckets.map(([k, f]) => [k, rs.filter(f).length]);
     const maxD = Math.max(1, ...dist.map(x => x[1]));
     $('#reports').innerHTML = `
-      <div class="kpis rep-kpis">
+      <div class="rep-top"><div class="rep-s"><h3>سود و ضرر</h3><div class="rep-l">
         ${card('Expectancy (هر معامله)', money(st.exp), cls(st.exp))}
         ${card('میانگین سود', money(st.avgWin), 'pos')}
         ${card('میانگین ضرر', money(st.avgLoss), 'neg')}
         ${card('بیشترین سود', money(st.best), 'pos')}
         ${card('بیشترین ضرر', money(st.worst), 'neg')}
-        ${card('حداکثر افت (Drawdown)', money(-dd), dd ? 'neg' : '')}
+        ${card('میانگین سود ÷ ضرر', st.avgWin && st.avgLoss ? (st.avgWin / -st.avgLoss).toFixed(2) : '—')}</div></div>
+        <div class="rep-s"><h3>ریسک و توالی</h3><div class="rep-l">${card('حداکثر افت (Drawdown)', money(-dd), dd ? 'neg' : '')}
         ${card('بیشترین برد متوالی', sk.mw)}
         ${card('بیشترین باخت متوالی', sk.ml)}
-        ${card('سر به سر / فری', st.be)}
-        ${card('میانگین سود ÷ ضرر', st.avgWin && st.avgLoss ? (st.avgWin / -st.avgLoss).toFixed(2) : '—')}
+        ${card('سر به سر / فری', st.be)}</div></div>
       </div>
       <div class="card"><div class="card-h"><h3>توزیع R</h3><span class="muted">${rs.length} معامله با R</span></div>
-        <div class="dist">${dist.map(([k, c]) => `<div class="dcol"><span class="dval en">${c || ''}</span><div class="dbar" style="height:${Math.max(3, 100 * c / maxD)}%"></div><span class="dlbl en">${k}</span></div>`).join('')}</div></div>
+        <div class="dist">${dist.map(([k, c], i) => `<div class="dcol ${i < 2 ? 'n' : i === 2 ? 'z' : 'p'}${c ? '' : ' none'}"><span class="dval en">${c || ''}</span><div class="dbar" style="height:${Math.max(3, 100 * c / maxD)}%"></div><span class="dlbl en">${k}</span></div>`).join('')}</div></div>
       <div class="grid2 rep-grid">
         ${table('بر اساس مدل / سناریو', group(list, scenarioKey))}
         ${table('بر اساس سشن', group(list, t => sessionOf(t), ['پری‌مارکت', 'کیل‌زون نیویورک', 'خارج سشن']))}
@@ -500,18 +555,26 @@
     const ev = CL.evaluate(t.checklist || {});
     const n = net(t);
     return `<div class="tr ${t.result || ''}${t.id === lastSaved ? ' new' : ''}" data-trade="${t.id}"><span class="bar"></span>
-      <span class="when">${t.date.slice(5).replace('-', '/')}<small>${t.time} · ${sessionOf(t)}</small></span>
+      <span class="when"><span class="wd">${t.date.slice(5).replace('-', '/')}</span><small><span class="wt">${t.time}</span> · ${sessionOf(t)}</small></span>
       <span class="what"><b><span class="tag ${t.direction || ''}">${t.direction || '—'}</span>${t.entryNo === '2' ? '<span class="tag gold">ورود دوم</span>' : ''}${esc(scenarioKey(t))}</b><p>${esc(t.reason || ev.scenario || '')}</p></span>
       <span class="r ${cls(num(t.r))}">${rr(num(t.r))}</span>
       <span class="pnl ${cls(n)}">${num(t.pnl) == null ? '—' : money(n)}</span></div>`;
   }
-  $('#jFilter').addEventListener('change', renderJournal);
+  let jf = 'all';
+  $('#jFilter').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; jf = b.dataset.f; $$('#jFilter button').forEach(x => x.classList.toggle('on', x === b)); renderJournal(); });
+  function dayGroups(list) {
+    const g = new Map(); list.forEach(t => { if (!g.has(t.date)) g.set(t.date, []); g.get(t.date).push(t); });
+    return [...g].map(([d, l]) => {
+      const s = stats(l), x = new Date(d + 'T12:00:00');
+      return `<section class="dg"><header><span class="dg-n en">${d.slice(8)}</span><span class="dg-d"><b>${x.toLocaleDateString('fa-IR', { weekday: 'long' })}</b><small class="en">${x.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</small></span><span class="dg-s en ${cls(s.net)}">${money(s.net)}</span></header><div class="dg-l">${l.map(tradeRow).join('')}</div></section>`;
+    }).join('');
+  }
   function renderJournal() {
-    const f = $('#jFilter').value;
+    const f = jf;
     const mine = tradesOf();
     const list = byTime(mine).reverse().filter(t => f === 'all' || t.result === f);
     $('#jSub').textContent = `${acc().name} · ${mine.length} معامله · ${money(stats(mine).net)}`;
-    $('#tradeList').innerHTML = list.length ? list.map(tradeRow).join('') : '<div class="card empty">معامله‌ای نیست. از دکمه «ثبت معامله» شروع کن.</div>';
+    $('#tradeList').innerHTML = list.length ? dayGroups(list) : '<div class="card empty">معامله‌ای نیست. از دکمه «ثبت معامله» شروع کن.</div>';
   }
   document.addEventListener('click', e => { const r = e.target.closest('[data-trade]'); if (r) showDetail(r.dataset.trade); });
 
@@ -519,7 +582,7 @@
     const t = db.trades.find(x => x.id === id); if (!t) return;
     const ev = CL.evaluate(t.checklist || {});
     const n = net(t), com = feeOf(t);
-    $('#detailBody').innerHTML = `<header class="dlg-h"><h2><span class="tag ${t.direction}">${t.direction || '—'}</span> ${t.date} · <span class="en">${t.time}</span></h2><button class="x" data-close>×</button></header>
+    $('#detailBody').innerHTML = `<header class="dlg-h res-${t.result || ''}"><h2><span class="tag ${t.direction}">${t.direction || '—'}</span> ${t.date} · <span class="en">${t.time}</span></h2><button class="x" data-close>×</button></header>
       <div class="detail">
         <div class="dl">
           <div><small>نتیجه</small><b class="${cls(n)}">${RESULT[t.result] || '—'}</b></div>
@@ -608,13 +671,18 @@
   });
 
   /* ---------------- Accounts view ---------------- */
+  function spark(a, list) {
+    if (list.length < 2) return '<div class="acc-sp"></div>';
+    let b = 0; const p = [0, ...byTime(list).map(t => (b += net(t)))], mn = Math.min(...p), sp = Math.max(...p) - mn || 1;
+    return `<svg class="acc-sp" viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true"><path d="${p.map((v, i) => (i ? 'L' : 'M') + (300 * i / (p.length - 1)).toFixed(1) + ' ' + (52 - 48 * (v - mn) / sp).toFixed(1)).join('')}" vector-effect="non-scaling-stroke"/></svg>`;
+  }
   function renderAccounts() {
     $('#accountCards').innerHTML = db.accounts.map(a => {
       const list = tradesOf(a), st = stats(list), bal = balanceOf(a), on = a.id === db.activeAccount;
       const rules = ruleState(a, byTime(list));
       return `<div class="card acc-card${on ? ' on' : ''}">
         <div class="card-h"><div><h3 class="acc-name">${esc(a.name)}</h3><span class="muted">${esc(a.firm || '—')} · ${STAGE[a.stage] || ''}</span></div>${on ? '<span class="tag gold">فعال</span>' : ''}</div>
-        <div class="acc-bal en">${money(bal, false)}</div>
+        <div class="acc-bal en">${money(bal, false)}</div>${spark(a, list)}
         <div class="acc-meta"><span>اولیه <b class="en">${money(num(a.initial), false)}</b></span><span>خالص <b class="en ${cls(st.net)}">${money(st.net)}</b></span><span>معامله <b class="en">${st.n}</b></span><span>کمیسیون <b class="en">${num(a.commission) ? money(+a.commission, false) : '—'}</b></span></div>
         ${rules.length ? `<div class="acc-rules">${rules.map(x => `<span class="tag ${x.kind === 'bad' ? 'SELL' : x.kind === 'ok' ? 'BUY' : ''}">${x.k}: ${Math.round(Math.min(x.p, 9.99) * 100)}%</span>`).join('')}</div>` : '<p class="muted" style="font-size:12.5px;margin:10px 0 0">بدون قوانین حساب</p>'}
         <div class="row-btns" style="margin-top:14px">${on ? '' : `<button class="btn" data-action="use-account" data-id="${a.id}">فعال کن</button>`}<button class="btn ghost" data-action="edit-account" data-id="${a.id}">ویرایش</button></div>
@@ -686,12 +754,17 @@
         const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         const list = byDay[iso] || []; const p = list.reduce((a, t) => a + net(t), 0);
         if (d.getMonth() === m) { wk += p; wn += list.length; }
-        h += `<div class="day${i > 4 ? ' we' : ''}${d.getMonth() !== m ? ' out' : ''}${iso === today ? ' today' : ''}${list.length ? (p > 0 ? ' win' : p < 0 ? ' loss' : ' flat') : ''}" style="--a:${list.length ? (0.15 + 0.6 * Math.abs(p) / maxAbs).toFixed(2) : 0};--i:${cell++}"${list.length ? ` data-day="${iso}" role="button" tabindex="0"` : ''}><span class="dn">${d.getDate()}</span>${list.length ? `<span class="dc">${list.length} معامله</span><span class="dp ${cls(p)}">${money(p)}</span>` : ''}</div>`;
+        h += `<div class="day${i > 4 ? ' we' : ''}${d.getMonth() !== m ? ' out' : ''}${iso === today ? ' today' : ''}${list.length ? (p > 0 ? ' win' : p < 0 ? ' loss' : ' flat') : ''}" style="--a:${list.length ? (0.15 + 0.6 * Math.abs(p) / maxAbs).toFixed(2) : 0};--i:${cell++}"${list.length ? ` data-day="${iso}" role="button" tabindex="0"` : ''}><span class="dn">${d.getDate()}</span>${list.length ? `<span class="dc">${list.length} معامله</span><span class="dp ${cls(p)}"><span class="dp-f">${money(p)}</span><span class="dp-s">${short(p)}</span></span>` : ''}</div>`;
         d.setDate(d.getDate() + 1);
       }
       h += `<div class="day week"><span class="dn">جمع هفته</span>${wn ? `<span class="dc">${wn} معامله</span><span class="dp ${cls(wk)}">${money(wk)}</span>` : ''}</div>`;
     }
     $('#calendar').innerHTML = h;
+    const ms = Object.entries(byDay).filter(([k]) => k.startsWith(mKey)).map(([k, l]) => [k, l.reduce((s, t) => s + net(t), 0), l.length]);
+    const up = ms.filter(x => x[1] > 0).length, dn = ms.filter(x => x[1] < 0).length, tot = ms.reduce((s, x) => s + x[1], 0);
+    const top = ms.length ? ms.reduce((p, x) => (x[1] > p[1] ? x : p)) : null, low = ms.length ? ms.reduce((p, x) => (x[1] < p[1] ? x : p)) : null;
+    const one = (k, v, s = '') => `<div><span class="k">${k}</span><b class="en ${s}">${v}</b></div>`;
+    $('#calSum').innerHTML = ms.length ? one('خالص ماه', money(tot), cls(tot)) + one('روز مثبت', up) + one('روز منفی', dn) + one('بهترین روز', money(top[1]), cls(top[1])) + one('بدترین روز', money(low[1]), cls(low[1])) : '';
   }
 
   /* ---------------- Roadmap ---------------- */
@@ -787,7 +860,7 @@
   function stagger() {
     const v = $('.view.on'); if (!v) return;
     let i = 0;
-    $$('.card, .kpi, .tr, .mon, .acc-card, .adm-row, .hs, .day, .step, .model-pick, .verdict', v).forEach(el => {
+    $$('.card, .lead, .ribbon, .rep-s, .dg, .mon, .acc-card, .adm-row, .day, .step, .model-pick, .verdict', v).forEach(el => {
       if (el.closest('.card') !== el && el.closest('.card')) return;   // only top-level blocks
       el.style.setProperty('--i', Math.min(i++, 14)); el.classList.add('rise');
     });
