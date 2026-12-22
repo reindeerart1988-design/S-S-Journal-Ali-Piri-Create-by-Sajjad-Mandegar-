@@ -11,8 +11,9 @@
   'use strict';
 
   const OPT = {
-    range: [['in', 'داخل پری‌مارکت'], ['high', 'سقف پری‌مارکت'], ['low', 'کف پری‌مارکت'], ['out', 'خارج پری‌مارکت']],
+    range: [['in', 'داخل پری‌مارکت'], ['high', 'سقف پری‌مارکت'], ['low', 'کف پری‌مارکت'], ['del', 'سوئینگ دلیوری'], ['out', 'خارج پری‌مارکت']],
     ext: [['bsl', 'BSL اکسترنال'], ['ssl', 'SSL اکسترنال']],
+    extDel: [['bsl', 'BSL'], ['ssl', 'SSL']],
     yesNo: [['yes', 'بله'], ['no', 'خیر']],
     mkt: [['chop', 'چاپ‌چاپ'], ['trend', 'روند / شیفت ۱۵']],
     path: [['cont', 'رسم بلاک · در جهت روند'], ['smt', 'SMT تا بلاک']],
@@ -20,6 +21,10 @@
     evTrend: [['brk', 'گرفتن سطح با F'], ['wick', 'سوئیپ با شدو'], ['crt', 'CRT'], ['box', 'BOX'], ['smt', 'SMT']],
     kind: [['sweep', 'سوئیپ'], ['break', 'بریک']],
     sweepType: [['wick', 'با شدو'], ['crt', 'CRT'], ['box', 'BOX'], ['smt', 'SMT']],
+    /* v11: wick, CRT and BOX are one choice, "sweep"; SMT stays on its own. */
+    kind11: [['sweep', 'سوئیپ'], ['smt', 'SMT'], ['break', 'بریک']],
+    evChop11: [['sw', 'سوئیپ'], ['smt', 'SMT']],
+    evTrend11: [['brk', 'گرفتن سطح با F'], ['sw', 'سوئیپ'], ['smt', 'SMT']],
     entry: [['fvg', 'FVG'], ['ob', 'Order Block'], ['bb', 'Breaker']],
     delivery: [['fvg', 'FVG'], ['ob', 'Order Block'], ['bb', 'Breaker']],
     bsize: [['normal', 'معمولی'], ['big', 'بزرگ']],
@@ -35,13 +40,13 @@
 
   /* Changing a key clears every key with a higher level. */
   const LEVEL = {
-    range: 1, ext: 2, p100: 3, kind: 3, mkt: 3.5, sweepType: 3.5, wickAfter: 3.7, b100: 3.5, bF: 3.5, path: 4, event: 4, pmWick: 4.2,
+    range: 1, ext: 2, dsExt: 2.5, dsDel: 2.5, p100: 3, kind: 3, mkt: 3.5, sweepType: 3.5, wickAfter: 3.7, b100: 3.5, bF: 3.5, path: 4, event: 4, pmWick: 4.2,
     smtLast: 4.5, smtBoth: 4.5, smtDist: 4.5,
     entry: 5, delivery: 5, bsize: 5.5, refine: 5.7,
     fState: 6, esOk: 6.3, altPoi: 6.5, oppPoi: 6.5, oppNote: 6.7, esLast: 6.4, nqApex: 6.8, esApex: 6.9,
     mssType: 6.95, mss: 7, mssClose: 7, mssInt: 7, leg: 7, ret: 8, ret50: 8.5, pb: 9
   };
-  const TOGGLES = ['b100', 'bF', 'smtLast', 'smtBoth', 'smtDist', 'esOk', 'esLast', 'mssClose', 'mssInt', 'ret50', 'pb'];
+  const TOGGLES = ['dsExt', 'dsDel', 'b100', 'bF', 'smtLast', 'smtBoth', 'smtDist', 'esOk', 'esLast', 'mssClose', 'mssInt', 'ret50', 'pb'];
 
   const label = (list, v) => { const x = list.find(i => i[0] === v); return x ? x[1] : ''; };
 
@@ -77,10 +82,27 @@
      of the earlier legs (last leg, last F, last block), so the reminder no
      longer says that earlier blocks survive an SMT. A swing inside the
      pre-market is a valid BSL / SSL only when it is external and has a
-     delivery behind it. */
-  const RULES_V = 10;
+     delivery behind it.
+     v11 (2026-12-22): new start "delivery swing": a BSL / SSL inside the
+     pre-market that is external and has an unused delivery behind it (the
+     07:00 rule is known to the user and is not asked, on request).
+     It counts as a main BSL / SSL, so after its two conditions
+     the only questions are sweep or SMT (never a break). It is used when
+     price takes it before the pre-market high / low, or after they were taken.
+     Everywhere: wick / CRT / BOX became one choice, "sweep" (what happens after
+     a wick is a help text, not a question). Saved checklists keep their old
+     choices until they are edited; then upgrade() maps them. */
+  const RULES_V = 11;
+  const OLD_SWEEP = ['wick', 'crt', 'box'];
+  function upgrade(s) {
+    if (OLD_SWEEP.includes(s.event)) s.event = 'sw';
+    if (s.kind === 'sweep' && s.sweepType === 'smt') s.kind = 'smt';
+    delete s.sweepType; delete s.wickAfter; delete s.pmWick;
+  }
   function set(s, key, value) {
-    if (key !== '_model') s._rv = RULES_V;
+    if ((s._rv || 1) < 11 && ['sweepType', 'wickAfter', 'pmWick'].includes(key)) { s[key] = value; if (key === 'sweepType' && !s.kind) s.kind = 'sweep'; upgrade(s); s._rv = RULES_V; return s; }
+    if (key === 'event' && OLD_SWEEP.includes(value)) value = 'sw';
+    if (key !== '_model') { if ((s._rv || 1) < 11) upgrade(s); s._rv = RULES_V; }
     const isToggle = TOGGLES.includes(key);
     if (isToggle) s[key] = !s[key];
     else { if (s[key] === value) return s; s[key] = value; }
@@ -119,6 +141,7 @@
     const v8 = (s._rv || 1) >= 8;
     const v9 = (s._rv || 1) >= 9;
     const v10 = (s._rv || 1) >= 10;
+    const v11 = (s._rv || 1) >= 11;
     const SMT_RISK = 'SMT همیشه SMT است. اگر خلاف معامله‌ات رخ داد: معامله را فری کن؛ اگر هنوز ورود نداده، لیمیت نگذار. به ریسکش نمی‌ارزد.';
     /* v5: Breaker is not a 15m POI any more (kept for older checklists). */
     const noBB = list => (v5 && !v7 ? list.filter(o => o[0] !== 'bb') : list);
@@ -145,7 +168,20 @@
 
     /* ---------- Outside: choose POI first ---------- */
     let rEvent;
-    if (s.range === 'out') {
+    if (s.range === 'del') {
+      finish(r1, true);
+      scenario.length = 0;    // the level name below says it all
+      const rp = row('کدام سوئینگ؟', '15m');
+      one(rp, 'ext', OPT.extDel);
+      conds(rp, 'شرط‌های سوئینگ دلیوری · همه لازم است', [
+        ['dsExt', 'اکسترنال است'],
+        ['dsDel', 'پشتش دلیوری استفاده‌نشده است', 'F یا بلاکی که ۵۰٪ آن هنوز تاچ نشده.']
+      ]);
+      rp.notes.push({ kind: 'info', text: 'این سوئینگ مثل BSL / SSL اصلی است؛ فرقی ندارد قیمت قبل از سقف و کف پری‌مارکت آن را بگیرد یا بعد از آن‌ها.' });
+      scenario.push('سوئینگ دلیوری' + (s.ext ? ' ' + label(OPT.extDel, s.ext) : ''));
+      finish(rp, !!s.ext && !!s.dsExt && !!s.dsDel);
+      rEvent = row('چه شد؟', '15m');
+    } else if (s.range === 'out') {
       finish(r1, true);
       const rp = row('POI ام چیه؟', '15m');
       one(rp, 'ext', OPT.ext);
@@ -210,6 +246,10 @@
       if (s[key] === 'crtbox') scenario.push('CRT/BOX بعد از شدو');
       return s[key] === 'held' || s[key] === 'crtbox';
     };
+    const sweepNote = () => {
+      const side = top(s) ? 'بالای' : 'پایین';
+      r.notes.push({ kind: 'info', text: 'سوئیپ یعنی با شدو، CRT یا BOX. اگر با شدو بود و قیمت دوباره ' + side + ' شدو زد، باید CRT یا BOX بشود؛ دو کلوز بدنه ' + side + ' شدو = کنسل، منتظر سناریوی جدید.' });
+    };
     const entryBlock = (in5m, noFvg) => {
       one(r, 'entry', noBB(noFvg ? OPT.entry.filter(o => o[0] !== 'fvg') : OPT.entry), 'ناحیه ورود');
       const isBlock = s.entry === 'ob' || s.entry === 'bb';
@@ -251,7 +291,13 @@
       return res;
     };
 
-    if (s.range === 'out') {
+    if (v11 && (s.range === 'out' || s.range === 'del')) {
+      const del = s.range === 'del';
+      one(r, 'kind', del ? OPT.evChop11.map(o => (o[0] === 'sw' ? ['sweep', o[1]] : o)) : OPT.kind11);
+      if (s.kind === 'sweep') { dir = dirReverse(s); scenario.push('سوئیپ'); sweepNote(); ok = true; }
+      else if (s.kind === 'smt') { dir = dirReverse(s); scenario.push('SMT'); ok = smtBlock(false); }
+      else if (s.kind === 'break' && !del) ok = breakBlock(false);
+    } else if (s.range === 'out') {
       /* Outside: first sweep or break. */
       one(r, 'kind', OPT.kind, 'سوئیپ شد یا بریک؟');
       if (s.kind === 'sweep') {
@@ -272,14 +318,15 @@
       one(r, 'mkt', OPT.mkt, 'نوع بازار قبل از گرفتن سطح');
       if (s.mkt === 'chop') {
         r.notes.push({ kind: 'info', text: 'بازار چاپ‌چاپ: روی سوئیپ معامله می‌کنیم؛ F مهم نیست.' });
-        one(r, 'event', OPT.evChop, 'چه شد؟');
+        one(r, 'event', v11 ? OPT.evChop11 : OPT.evChop, 'چه شد؟');
       } else if (s.mkt === 'trend') {
         r.notes.push({ kind: 'info', text: 'بازار روند: اگر سطح با F گرفته شد، روی F معامله می‌کنیم. اگر بدون F گرفته شد و سوئیپ شد (شدو، CRT یا BOX)، سوئیپ معتبر است.' });
-        one(r, 'event', OPT.evTrend, 'چه شد؟');
+        one(r, 'event', v11 ? OPT.evTrend11 : OPT.evTrend, 'چه شد؟');
       }
       if (s.mkt) scenario.push(label(OPT.mkt, s.mkt));
       const ev = s.event;
       if (ev === 'crt' || ev === 'box') { dir = dirReverse(s); scenario.push(ev.toUpperCase()); ok = true; }
+      else if (ev === 'sw') { dir = dirReverse(s); scenario.push('سوئیپ'); sweepNote(); ok = true; }
       else if (ev === 'wick') { dir = dirReverse(s); scenario.push('سوئیپ با شدو'); ok = wickBlock('pmWick'); }
       else if (ev === 'smt') { ok = smtBlock(false); dir = dirReverse(s); scenario.push('SMT'); }
       else if (ev === 'brk') { dir = dirCont(s); scenario.push('گرفتن با F'); ok = entryBlock(); }

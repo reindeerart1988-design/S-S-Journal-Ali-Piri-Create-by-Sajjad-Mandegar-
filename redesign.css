@@ -397,3 +397,31 @@ h3{font-size:15px;font-weight:700;color:var(--ink)}
 .ny-clock{flex-wrap:nowrap;white-space:nowrap}
 .mini .tr{border-radius:0}
 .dcol.none .dbar{background:var(--line-2)}
+
+
+/* ---------- Logo: an S cut along the liquidity level (sweep), lower half moved (shift) ---------- */
+.logo{width:34px;height:40px;flex:none;overflow:visible}
+.logo path{fill:none;stroke-width:17}
+.lg-1{stroke:var(--ink);transform:translateX(-6px)}
+.lg-2{stroke:var(--gold);transform:translateX(6px)}
+.auth-brand .logo{width:46px;height:54px}
+.auth-brand .lg-1{animation:lg1 .9s .25s var(--ease) both}
+.auth-brand .lg-2{animation:lg2 .9s .25s var(--ease) both}
+.side .brand:hover .lg-1{animation:lg1 .7s var(--ease)}
+.side .brand:hover .lg-2{animation:lg2 .7s var(--ease)}
+@keyframes lg1{from{transform:none}}
+@keyframes lg2{from{transform:none}}
+
+/* ---------- Language ---------- */
+.lang-seg{align-self:flex-start;flex:none}
+.lang-seg button{font-size:12.5px;padding:4px 14px}
+[data-lang-pick][lang="fa"]{font-family:'Vazirmatn',sans-serif}
+.auth .lang-seg{margin-bottom:22px;width:max-content}
+html[lang="en"]{--fa:'Manrope','Vazirmatn',system-ui,sans-serif}
+html[lang="en"] body{font-family:var(--fa)}
+html[lang="en"] [data-fa]{--fa:'Vazirmatn',system-ui,sans-serif;font-family:var(--fa)}
+html[dir="ltr"] :is(.nav button,.ny-clock .t,.kpi .v,.day .dp,.detail .dl b,.sheet-list button,.acc-bal,.tbl th,.tbl td.en,.adm-who b,.eq-tip b,.eq-tip span,.hs .v,.lead-v,.dg-s,.cal-sum b){text-align:left}
+html[dir="ltr"] :is(.tr .r,.tr .pnl){text-align:right}
+html[dir="ltr"] .img-dlg .x{left:auto;right:20px}
+html[dir="ltr"] :is(.tr .what p,.detail p){text-align:left}
+html[dir="rtl"] :is(.tr .what p,.detail p){text-align:right}
